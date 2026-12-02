@@ -1,6 +1,6 @@
 /* workout.js — PT 수업 운동 기록 (직전 수업 배너·말로 채우기·세트 증감·순서·타이머·요약 복사) */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js";
-import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=147";
+import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=148";
 
 /* 🎙️ 말로 수업 채우기 상태 — 화면을 다시 그려도 입력·미리보기가 살아 있게 모듈에 둔다 */
 const QI = { text: "", items: null, notes: "", rec: null, listening: false };
