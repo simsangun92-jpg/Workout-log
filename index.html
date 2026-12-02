@@ -7,8 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#121214">
 <link rel="manifest" href="./manifest.json">
-<link rel="icon" href="./icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="./icon-512.png" type="image/png" sizes="512x512">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <title>운동 기록</title>
 <style>
   :root {
@@ -172,8 +173,23 @@
   }
   .fb-label { font-size: 11px; letter-spacing: .4px; color: var(--accent); font-weight: 800; margin-bottom: 4px; }
   .fb-text { font-size: 13.5px; color: #e4e4e7; white-space: pre-wrap; }
-  .sync-note { font-size: 11px; color: var(--muted); text-align: right; margin: -4px 2px 10px; }
+  .sync-note { font-size: 11px; color: var(--muted); text-align: right; margin: -4px 2px 10px; cursor: pointer; }
   .sync-note.off { color: #fbbf24; }
+  .sync-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 13px; margin: 16px 0 6px;
+  }
+  .sync-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 800; margin-bottom: 9px; }
+  .sync-card-head .st { font-size: 11px; font-weight: 700; color: var(--muted); text-align: right; }
+  .sync-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.45; color: #e4e4e7; background: #121214;
+    border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px;
+    word-break: break-all; -webkit-user-select: all; user-select: all;
+  }
+  .sync-card-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+  .sync-help { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  .fld-note { font-size: 11px; color: var(--muted); margin-top: 7px; line-height: 1.45; }
   .ex-head-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .ex-head-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
   .ex-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -379,7 +395,7 @@
     </div>
     <div style="font-size:12px;color:var(--muted);text-align:right;" id="doneCount"></div>
   </div>
-  <div class="sync-note" id="syncNote"></div>
+  <div class="sync-note" id="syncNote" onclick="openSyncSheet()" title="눌러서 동기화 코드 보기"></div>
 
   <div class="qi-card" id="qiCard">
     <div class="qi-head">
@@ -421,6 +437,18 @@
 <div class="container" id="historyView" style="display:none;">
   <div class="filter-row" id="histFilters"></div>
   <div id="histList"></div>
+  <div class="sync-card" id="syncCard">
+    <div class="sync-card-head">
+      <span>☁️ 기기 간 동기화</span>
+      <span class="st" id="syncCardState">—</span>
+    </div>
+    <div class="sync-code" id="syncCodeText">—</div>
+    <div class="sync-card-btns">
+      <button class="btn btn-copy" onclick="copySyncCode()">코드 복사</button>
+      <button class="btn btn-copy" onclick="openSyncSheet()">다른 기기 연결</button>
+    </div>
+    <div class="sync-help">폰과 PC가 같은 코드를 쓰면 기록이 저장될 때마다 자동으로 맞춰져요.</div>
+  </div>
 </div>
 
 <div class="timer-bar">
@@ -515,14 +543,28 @@ let PROGRAM_UPDATED = "";
 let ONLINE = true;
 
 const STORE_KEY = "sangwoon_workout_v1";
-let state = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
-if (!state.history) state.history = {};
-if (!state.draft) state.draft = {};
-if (!state.counts) state.counts = {};
-if (!state.custom || typeof state.custom !== "object") state.custom = {};        // day -> 추가한 종목[]
-if (!state.overrides || typeof state.overrides !== "object") state.overrides = {}; // day -> { 기본종목id: {name, goal} }
-if (!state.order || typeof state.order !== "object") state.order = {};             // day -> 종목 id 순서 배열
-if (!state.collapsed || typeof state.collapsed !== "object") state.collapsed = {}; // day -> { 종목id: true(접힘) }
+const SYNC_CODE_KEY = "sangwoon_wl_sync_code";
+
+function readLocalState() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (e) { return {}; }
+}
+
+// state 모양 보정 — 앱을 처음 열 때와 서버 기록을 합친 뒤에 같은 함수를 쓴다.
+function normalizeState(s) {
+  if (!s || typeof s !== "object") s = {};
+  if (!s.history) s.history = {};
+  if (!s.draft) s.draft = {};
+  if (!s.counts) s.counts = {};
+  if (!s.custom || typeof s.custom !== "object") s.custom = {};        // day -> 추가한 종목[]
+  if (!s.overrides || typeof s.overrides !== "object") s.overrides = {}; // day -> { 기본종목id: {name, goal} }
+  if (!s.order || typeof s.order !== "object") s.order = {};             // day -> 종목 id 순서 배열
+  if (!s.collapsed || typeof s.collapsed !== "object") s.collapsed = {}; // day -> { 종목id: true(접힘) }
+  if (!s.meta || typeof s.meta !== "object") s.meta = {};
+  if (!s.meta.t || typeof s.meta.t !== "object") s.meta.t = {};           // 부분별 마지막 수정 시각(기기 간 병합 기준)
+  return s;
+}
+
+let state = normalizeState(readLocalState());
 const MAX_SETS = 12;
 let currentDay = state.lastDay || "day2";
 let viewMode = "record"; // "record" | "history"
@@ -536,9 +578,27 @@ function todayStr() {
   return `${mm}/${dd} (${wk})`;
 }
 
-function saveState() {
+// 저장 — ① 이 폰(브라우저) localStorage 에 즉시 ② 서버에는 800ms 디바운스로 비동기
+// section 을 주면 "이 기기에서 그 부분을 마지막으로 고친 시각"을 남긴다 → 기기 간 병합 기준.
+function saveState(section, dayKey) {
   state.lastDay = currentDay;
-  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  touchSection(section, dayKey);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+  scheduleSyncPush();
+}
+
+function touchSection(section, dayKey) {
+  const now = Date.now();
+  if (!state.meta || typeof state.meta !== "object") state.meta = {};
+  if (!state.meta.t || typeof state.meta.t !== "object") state.meta.t = {};
+  state.meta.savedAt = now;
+  if (!section) return;
+  const list = Array.isArray(section) ? section : [section];
+  const day = dayKey || currentDay || "_";
+  list.forEach(sec => {
+    if (!state.meta.t[sec]) state.meta.t[sec] = {};
+    state.meta.t[sec][day] = now;
+  });
 }
 
 function showToast(msg) {
@@ -645,7 +705,7 @@ function adjustSet(exId, idx, kind, sign) {
   }
   d.sets[idx] = buildSet(p);
   ACTIVE_SET[exId] = idx;
-  saveState();
+  saveState("draft");
   render();
 }
 
@@ -796,7 +856,7 @@ function moveExercise(exId, dir) {
   ord.splice(i, 1);
   ord.splice(j, 0, exId);
   state.order[currentDay] = ord;
-  saveState();
+  saveState("order");
   render();
   showToast(`${j + 1}번째로 옮겼어요`);
 }
@@ -970,7 +1030,7 @@ function renderHistory() {
 function deleteHistory(dayKey, idx) {
   if (!confirm("이 날짜 기록을 삭제할까요?")) return;
   state.history[dayKey].splice(idx, 1);
-  saveState();
+  saveState("hist", dayKey);
   renderHistory();
   showToast("기록이 삭제됐어요");
 }
@@ -986,14 +1046,7 @@ function renderFeedback() {
   } else {
     box.style.display = "none";
   }
-  const note = document.getElementById("syncNote");
-  if (ONLINE) {
-    note.className = "sync-note";
-    note.textContent = PROGRAM_UPDATED ? "루틴 " + PROGRAM_UPDATED + " 기준" : "";
-  } else {
-    note.className = "sync-note off";
-    note.textContent = "오프라인 · 내장 루틴으로 동작 중";
-  }
+  renderSyncNote();
 }
 
 async function loadProgram() {
@@ -1187,7 +1240,7 @@ function updateSet(exId, idx, val) {
   const d = state.draft[currentDay] && state.draft[currentDay][exId];
   if (!d) return;
   d.sets[idx] = val;
-  saveState();
+  saveState("draft");
 }
 
 // 세트 추가(+) / 삭제(−) — 최소 1세트는 남긴다
@@ -1204,7 +1257,7 @@ function changeSets(exId, delta) {
     d.sets.length = cur - 1;
     d.done.length = cur - 1;
     saveCount(currentDay, exId, cur - 1);
-    saveState();
+    saveState(["counts", "draft"]);
     render();
     showToast(`${cur}세트 → ${cur - 1}세트`);
     return;
@@ -1216,7 +1269,7 @@ function changeSets(exId, delta) {
   d.sets.push(copy);
   d.done.push(false);
   saveCount(currentDay, exId, cur + 1);
-  saveState();
+  saveState(["counts", "draft"]);
   render();
   showToast(copy ? `${cur + 1}세트 추가 · "${copy}" 채워둠` : `${cur + 1}세트 추가`);
 }
@@ -1232,7 +1285,7 @@ function fillPrev(exId, idx) {
   const d = getDraft(currentDay, exId, cnt, ex.rir);
   if ((d.sets[idx] || "").trim() !== "") { showToast("이미 적은 세트예요 — 지우면 채울 수 있어요"); return; }
   d.sets[idx] = prev.sets[idx];
-  saveState();
+  saveState("draft");
   render();
   showToast(`${idx + 1}세트에 이전 기록을 넣었어요`);
 }
@@ -1253,17 +1306,17 @@ function toggleDone(exId, idx, restSec) {
   } else {
     d.done[idx] = false;
   }
-  saveState();
+  saveState("draft");
   render();
   if (d.done[idx]) startTimer(restSec || 90);
 }
 function updateRir(exId, val) {
   state.draft[currentDay][exId].rir = val;
-  saveState();
+  saveState("draft");
 }
 function updateMemo(exId, val) {
   state.draft[currentDay][exId].memo = val;
-  saveState();
+  saveState("draft");
 }
 
 // 지금 화면에 보이는 실제 세트 수만큼만 잘라서 저장/복사한다
@@ -1290,7 +1343,7 @@ function finishSession() {
     const cnt = getCount(currentDay, ex);
     state.draft[currentDay][ex.id] = { sets: Array(cnt).fill(""), done: Array(cnt).fill(false), rir: ex.rir, memo: "" };
   });
-  saveState();
+  saveState(["hist", "draft"]);
   render();
   showToast("저장 완료! 히스토리에도 쌓였어요");
 }
@@ -1411,7 +1464,7 @@ function submitAddExercise() {
   state.order[currentDay] = ensureOrder(currentDay); // 새 종목은 맨 아래에 붙는다
   if (!state.counts[currentDay]) state.counts[currentDay] = {};
   state.counts[currentDay][id] = sets;
-  saveState();
+  saveState(["custom", "order", "counts"]);
   closeSheet();
   render();
   showToast(`"${name}" 종목을 추가했어요`);
@@ -1475,7 +1528,7 @@ function submitEditExercise() {
     if (!state.overrides[dayKey]) state.overrides[dayKey] = {};
     state.overrides[dayKey][exId] = { name, goal };
   }
-  saveState();
+  saveState(isCustomId(exId) ? "custom" : "overrides");
   closeSheet();
   render();
   showToast("종목을 바꿨어요");
@@ -1487,7 +1540,7 @@ function resetExercise() {
   if (!exId || !state.overrides[dayKey] || !state.overrides[dayKey][exId]) return;
   delete state.overrides[dayKey][exId];
   if (!Object.keys(state.overrides[dayKey]).length) delete state.overrides[dayKey];
-  saveState();
+  saveState("overrides");
   closeSheet();
   render();
   showToast("원래 종목으로 되돌렸어요");
@@ -1508,7 +1561,7 @@ function deleteExercise(exId) {
   if (state.draft[currentDay]) delete state.draft[currentDay][exId];
   if (state.counts[currentDay]) delete state.counts[currentDay][exId];
   if (state.overrides[currentDay]) delete state.overrides[currentDay][exId];
-  saveState();
+  saveState(["custom", "order", "draft", "counts", "overrides"]);
   render();
   showToast(`"${ex.name}" 종목을 삭제했어요`);
 }
@@ -1862,7 +1915,7 @@ function quickApply() {
     if (!firstId) firstId = ex.id;
   });
 
-  saveState();
+  saveState(["draft", "counts", "custom", "order"]);
   QP_ITEMS = null;
   const box = qpEl("qiPreview");
   if (box) { box.classList.remove("open"); box.innerHTML = ""; }
@@ -1886,7 +1939,7 @@ function quickUndo() {
     state.counts = s.counts || {};
     state.custom = s.custom || {};
     state.order = s.order || {};
-    saveState();
+    saveState(["draft", "counts", "custom", "order"]);
     render();
     showToast("채우기 전으로 되돌렸어요");
   } catch (e) { /* ignore */ }
@@ -1973,9 +2026,344 @@ function quickMic() {
   }
 }
 
+// ================= 기기 간 동기화 (Supabase) =================
+// 이 폰 브라우저 localStorage 에만 쌓이던 기록을 서버에도 함께 둔다.
+// · 동기화 코드는 이 기기에서 무작위로 만들어 localStorage 에만 저장한다(소스에 하드코딩 없음).
+//   코드를 아는 기기만 같은 기록을 읽고 쓸 수 있고, 서버 표(wl_state)는 RLS 로 직접 조회가 막혀 있다.
+// · 첫 실행에 서버가 비어 있으면 이 기기의 기록을 그대로 올린다 → 이미 쌓인 기록이 유실되지 않는다.
+// · 양쪽에 기록이 있으면 mergeStates() 로 합친 뒤 내용이 달라졌을 때만 다시 올린다.
+// · 저장은 localStorage 즉시 + 서버 800ms 디바운스. 실패해도 앱은 그대로 동작하고 조용히 재시도한다.
+const SUPABASE_URL = "https://kdohujjubohtsxppprxx.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_hO_opLEV19rLIhjiQ65_rA_HdjEk0MS"; // publishable(공개) 키 — 보호는 동기화 코드가 담당
+const SYNC_DEBOUNCE_MS = 800;
+const SYNC_RETRY_MS = 20000;
+
+const SYNC = {
+  code: "",
+  status: "idle",   // idle | loading | saving | synced | offline
+  ready: false,     // 첫 불러오기가 끝나기 전에는 서버로 올리지 않는다(서버 기록 덮어쓰기 방지)
+  dirty: false,     // 이 기기에서 바꿔서 아직 못 올린 내용이 있음
+  busy: false,
+  pending: false,
+  timer: null,
+  retryTimer: null,
+  lastAt: 0
+};
+
+function cloneJSON(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
+
+// 128비트 난수 → "wl_..." (36자). 아무도 추측할 수 없게 기기에서만 만든다.
+function genSyncCode() {
+  let u = "";
+  try { if (window.crypto && crypto.randomUUID) u = crypto.randomUUID(); } catch (e) { u = ""; }
+  if (!u) {
+    try {
+      const b = new Uint8Array(16);
+      crypto.getRandomValues(b);
+      u = Array.prototype.map.call(b, x => ("00" + x.toString(16)).slice(-2)).join("");
+    } catch (e) {
+      u = String(Date.now()) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    }
+  }
+  return "wl_" + u;
+}
+
+function getSyncCode() {
+  if (SYNC.code) return SYNC.code;
+  let c = "";
+  try { c = String(localStorage.getItem(SYNC_CODE_KEY) || "").trim(); } catch (e) { c = ""; }
+  if (c.length < 16) {
+    c = genSyncCode();
+    try { localStorage.setItem(SYNC_CODE_KEY, c); } catch (e) {}
+  }
+  SYNC.code = c;
+  return c;
+}
+
+async function syncRpc(name, body) {
+  const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_ANON_KEY,
+      "Authorization": "Bearer " + SUPABASE_ANON_KEY
+    },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return await res.json();
+}
+
+function hhmm(ts) {
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+function syncStatusText() {
+  switch (SYNC.status) {
+    case "loading": return "☁️ 기기와 맞추는 중…";
+    case "saving":  return "☁️ 저장 중…";
+    case "synced":  return "☁️ 동기화됨" + (SYNC.lastAt ? " " + hhmm(SYNC.lastAt) : "");
+    case "offline": return "⚠️ 오프라인 · 이 폰에만 저장";
+    default:        return "☁️ 동기화 준비";
+  }
+}
+
+// 상단 한 줄 표시: 루틴 기준 + 동기화 상태 (기록 탭의 syncNote)
+function renderSyncNote() {
+  const note = document.getElementById("syncNote");
+  if (!note) return;
+  const parts = [];
+  if (ONLINE) { if (PROGRAM_UPDATED) parts.push("루틴 " + PROGRAM_UPDATED + " 기준"); }
+  else parts.push("오프라인 · 내장 루틴");
+  parts.push(syncStatusText());
+  note.className = "sync-note" + ((SYNC.status === "offline" || !ONLINE) ? " off" : "");
+  note.textContent = parts.join(" · ");
+}
+
+function renderSyncStatus() {
+  renderSyncNote();
+  const st = document.getElementById("syncCardState");
+  if (st) st.textContent = syncStatusText();
+  const codeEl = document.getElementById("syncCodeText");
+  if (codeEl) codeEl.textContent = SYNC.code || getSyncCode();
+}
+
+function setSyncStatus(s) { SYNC.status = s; renderSyncStatus(); }
+
+// 이 기기에 의미 있는 기록이 있는지 — 서버가 비었을 때 올릴지 판단할 때 쓴다.
+function hasRecords(s) {
+  if (!s || typeof s !== "object") return false;
+  const hist = Object.keys(s.history || {}).some(d => (s.history[d] || []).length > 0);
+  const draft = Object.keys(s.draft || {}).some(d => Object.keys(s.draft[d] || {}).some(k => {
+    const v = s.draft[d][k] || {};
+    return (v.sets || []).some(x => String(x || "").trim() !== "") || String(v.memo || "").trim() !== "";
+  }));
+  const custom = Object.keys(s.custom || {}).some(d => (s.custom[d] || []).length > 0);
+  const overrides = Object.keys(s.overrides || {}).some(d => Object.keys(s.overrides[d] || {}).length > 0);
+  return hist || draft || custom || overrides;
+}
+
+function stripMeta(s) { const c = cloneJSON(s || {}); delete c.meta; return c; }
+
+// ============ 기기 간 병합 (유일한 병합 지점) ============
+// 상운님 기록은 어떤 경우에도 지우지 않는 쪽으로 합친다.
+//  ① history — 날짜(day)별로 세션을 합집합. 세션 고유키는 ts(저장 시각). 같은 ts 면 이 기기 것을 남긴다.
+//  ② custom·overrides·order·counts·draft — day 별로 "마지막으로 고친 시각"이 더 최신인 쪽을 통째로 채택.
+//     (그 day 를 나중에 만진 기기의 상태가 실제 상태이므로, 지운 종목도 그대로 따라간다)
+//  ③ 오늘 체중·알림음 — 값이 하나뿐이라 더 최근에 저장한 쪽.
+//  ④ 접힘·마지막 탭은 이 기기 화면 설정이므로 이 기기 것을 그대로 둔다.
+//  ⑤ 병합 뒤 section 시각은 양쪽의 최댓값으로 맞춰, 다음 불러오기에서 같은 판단을 반복하지 않게 한다.
+function mergeStates(localIn, remoteIn) {
+  const local = normalizeState(cloneJSON(localIn) || {});
+  const remote = normalizeState(cloneJSON(remoteIn) || {});
+  const out = normalizeState(cloneJSON(local));
+  const lt = local.meta.t || {};
+  const rt = remote.meta.t || {};
+  const tsOf = (t, section, day) => Number((t[section] || {})[day] || 0);
+  const newerSide = (section, day) => (tsOf(rt, section, day) > tsOf(lt, section, day) ? "remote" : "local");
+
+  // ① history 합집합
+  const histDays = {};
+  Object.keys(local.history || {}).concat(Object.keys(remote.history || {})).forEach(d => { histDays[d] = 1; });
+  Object.keys(histDays).forEach(day => {
+    const merged = [], seen = {};
+    ((local.history || {})[day] || []).concat((remote.history || {})[day] || []).forEach(sess => {
+      if (!sess) return;
+      const key = sess.ts ? "ts:" + sess.ts : "j:" + JSON.stringify(sess);
+      if (seen[key]) return;
+      seen[key] = 1;
+      merged.push(sess);
+    });
+    merged.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    if (merged.length) out.history[day] = merged; else delete out.history[day];
+  });
+
+  // ② day 별 최신 쪽 채택
+  ["custom", "overrides", "order", "counts", "draft"].forEach(section => {
+    const days = {};
+    Object.keys(local[section] || {}).concat(Object.keys(remote[section] || {})).forEach(d => { days[d] = 1; });
+    Object.keys(days).forEach(day => {
+      const src = newerSide(section, day) === "remote" ? remote : local;
+      const val = src[section] ? src[section][day] : undefined;
+      if (val === undefined || val === null) delete out[section][day];
+      else out[section][day] = cloneJSON(val);
+    });
+  });
+
+  // ③ 오늘 체중·알림음
+  const localSaved = Number(local.meta.savedAt || 0);
+  const remoteSaved = Number(remote.meta.savedAt || 0);
+  if (remoteSaved > localSaved) {
+    if (remote.weightDate) { out.weightDate = remote.weightDate; out.weightKg = remote.weightKg; }
+    if (typeof remote.sound === "boolean") out.sound = remote.sound;
+  }
+
+  // ⑤ 시각 합치기
+  out.meta.savedAt = Math.max(localSaved, remoteSaved);
+  const secs = {};
+  Object.keys(lt).concat(Object.keys(rt)).forEach(s => { secs[s] = 1; });
+  out.meta.t = {};
+  Object.keys(secs).forEach(section => {
+    out.meta.t[section] = Object.assign({}, lt[section] || {});
+    const rsec = rt[section] || {};
+    Object.keys(rsec).forEach(day => {
+      const a = Number((out.meta.t[section] || {})[day] || 0);
+      out.meta.t[section][day] = Math.max(a, Number(rsec[day] || 0));
+    });
+  });
+  return out;
+}
+
+// 서버에서 불러와 이 기기 기록과 합친다. 첫 실행에서 서버가 비었으면 이 기기 기록을 올린다.
+async function syncPull() {
+  const code = getSyncCode();
+  setSyncStatus("loading");
+  let data;
+  try {
+    data = await syncRpc("wl_load", { p_code: code });
+  } catch (e) {
+    setSyncStatus("offline");
+    return false;
+  }
+  if (SYNC.code !== code) return false;              // 그사이 다른 코드로 바뀌었으면 무시
+  if (!data || data.ok === false) { setSyncStatus("offline"); return false; }
+
+  const remote = data.state ? normalizeState(cloneJSON(data.state)) : null;
+  if (!remote) {
+    SYNC.ready = true;
+    if (hasRecords(state)) { SYNC.dirty = true; await syncPush(); }   // 최초 이관
+    else setSyncStatus("synced");
+    return true;
+  }
+
+  const merged = normalizeState(mergeStates(state, remote));
+  const differs = JSON.stringify(stripMeta(merged)) !== JSON.stringify(stripMeta(remote));
+  state = merged;
+  if (!PROGRAM[currentDay]) currentDay = Object.keys(PROGRAM)[0] || currentDay;
+  SOUND_ON = state.sound !== false;
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+  SYNC.ready = true;
+  render();
+  renderSoundBtn();
+  setSyncStatus("synced");
+  if (differs) { SYNC.dirty = true; await syncPush(); }
+  return true;
+}
+
+function scheduleSyncPush(delay) {
+  SYNC.dirty = true;
+  if (!SYNC.ready) return;                            // 첫 불러오기 전에는 올리지 않는다
+  clearTimeout(SYNC.timer);
+  SYNC.timer = setTimeout(() => { syncPush(); }, typeof delay === "number" ? delay : SYNC_DEBOUNCE_MS);
+}
+
+async function syncPush() {
+  if (!SYNC.ready || !SYNC.dirty) return;
+  if (SYNC.busy) { SYNC.pending = true; return; }
+  clearTimeout(SYNC.timer);
+  SYNC.busy = true;
+  const sent = JSON.stringify(state);
+  setSyncStatus("saving");
+  try {
+    const data = await syncRpc("wl_save", { p_code: getSyncCode(), p_state: cloneJSON(state), p_client_ts: new Date().toISOString() });
+    if (!data || data.ok === false) throw new Error((data && data.error) || "save_failed");
+    SYNC.lastAt = Date.now();
+    SYNC.dirty = (JSON.stringify(state) !== sent);    // 보내는 동안 더 고쳤으면 다음에 또 보낸다
+    setSyncStatus("synced");
+    if (SYNC.dirty) scheduleSyncPush(SYNC_DEBOUNCE_MS);
+  } catch (e) {
+    setSyncStatus("offline");
+    scheduleSyncRetry();
+  } finally {
+    SYNC.busy = false;
+    if (SYNC.pending) { SYNC.pending = false; scheduleSyncPush(300); }
+  }
+}
+
+function scheduleSyncRetry() {
+  if (SYNC.retryTimer) return;
+  SYNC.retryTimer = setTimeout(() => {
+    SYNC.retryTimer = null;
+    if (SYNC.dirty) syncPush();
+  }, SYNC_RETRY_MS);
+}
+
+function syncInit() {
+  getSyncCode();
+  renderSyncStatus();
+  syncPull();
+  window.addEventListener("online", () => { syncPull(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && (SYNC.status === "offline" || SYNC.dirty)) syncPull();
+  });
+}
+
+// ---------- 동기화 코드 화면 ----------
+function copySyncCode() {
+  const code = getSyncCode();
+  const done = () => showToast("동기화 코드를 복사했어요");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(done).catch(() => showToast("복사가 안 됐어요 — 코드를 길게 눌러 복사해 주세요"));
+  } else {
+    showToast("코드: " + code);
+  }
+}
+
+function openSyncSheet() {
+  const code = getSyncCode();
+  document.getElementById("sheet").innerHTML = `
+    <div class="sheet-title">☁️ 기기 간 동기화</div>
+    <div class="sheet-sub">이 코드를 다른 기기(PC 등)에 넣으면 같은 운동 기록을 이어서 씁니다. 같은 코드를 쓰는 기기는 저장할 때마다 자동으로 맞춰져요.</div>
+    <div class="fld">
+      <span class="fld-label">내 동기화 코드</span>
+      <div class="sync-code">${esc(code)}</div>
+      <div class="chip-row">
+        <button class="chip" onclick="copySyncCode()">코드 복사</button>
+        <button class="chip" onclick="syncNow()">지금 동기화</button>
+      </div>
+      <div class="fld-note">${esc(syncStatusText())}</div>
+    </div>
+    <div class="fld">
+      <label class="fld-label" for="linkCode">다른 기기 코드로 연결</label>
+      <input class="fld-inp" id="linkCode" type="text" placeholder="wl_... (다른 기기의 코드)" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="fld-note">넣으면 이 기기의 기록과 그 코드의 기록을 합칩니다. 기록이 지워지지 않아요.</div>
+    </div>
+    <div class="sheet-btns">
+      <button class="btn btn-ghost" onclick="closeSheet()">닫기</button>
+      <button class="btn btn-save" onclick="linkSyncCode()">이 코드로 연결</button>
+    </div>
+    <div class="fld-note" style="margin-top:12px;">코드를 아는 사람은 그 기록을 볼 수 있어요. 다른 사람과 공유하지 마세요.</div>`;
+  openSheet(null);
+  renderSyncStatus();
+}
+
+async function linkSyncCode() {
+  const el = document.getElementById("linkCode");
+  const code = String((el && el.value) || "").replace(/\s+/g, "").trim();
+  if (code.length < 16) { showToast("코드가 너무 짧아요"); return; }
+  if (code === SYNC.code) { showToast("이미 이 기기의 코드예요"); return; }
+  if (!confirm("이 기기의 기록과 그 코드의 기록을 합칩니다. 계속할까요?")) return;
+  SYNC.code = code;
+  try { localStorage.setItem(SYNC_CODE_KEY, code); } catch (e) {}
+  SYNC.ready = false;
+  closeSheet();
+  showToast("그 코드의 기록을 불러오는 중…");
+  const ok = await syncPull();
+  showToast(ok ? "연결됐어요 · 기록을 합쳤습니다" : "연결하지 못했어요 · 잠시 뒤 다시 시도해 주세요");
+}
+
+async function syncNow() {
+  showToast("동기화 중…");
+  const ok = await syncPull();
+  if (ok) { showToast("동기화됐어요"); return; }
+  showToast("지금은 못 했어요 — 오프라인이면 다음 저장 때 다시 시도해요");
+}
+
 render();
 renderFeedback();
 loadProgram();
+syncInit();
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.getElementById("sheetWrap").classList.contains("open")) closeSheet();
