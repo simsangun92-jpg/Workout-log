@@ -36,7 +36,8 @@ export function renewalLabel(info) {
   return `${info.remain}회 남음 · ${pctText(info.remainPct)}%`;
 }
 
-/* 재등록 임박 회원만, 급한 순(잔여 비율 적은 순 → 남은 회차 적은 순 → 이름) */
+/* 재등록 임박 회원만, 급한 순(잔여 비율 적은 순 → 남은 회차 적은 순 → 이름)
+ *  · 만료(잔여 0)도 포함한다. 화면에서 만료를 따로 보여 줄 때는 renewalSoonList를 쓴다. */
 export function renewalList(list) {
   return (list || [])
     .map((m) => ({ m, info: renewalInfo(m) }))
@@ -46,4 +47,21 @@ export function renewalList(list) {
       (a.info.remain - b.info.remain) ||
       String(a.m.name).localeCompare(String(b.m.name), "ko")
     );
+}
+
+/* 잔여가 남아 있는 재등록 임박(만료 제외) — 잔여 30% 이하 & 잔여 1회 이상 */
+export function renewalSoonList(list) {
+  return renewalList(list).filter((x) => !x.info.expired);
+}
+
+/* 만료 — 회차를 다 쓴 회원(rounds_done >= rounds_total). 마지막 수업 최근 순. */
+export function expiredList(list) {
+  return (list || [])
+    .map((m) => ({ m, info: renewalInfo(m) }))
+    .filter((x) => x.info.expired)
+    .sort((a, b) => {
+      const la = [...(a.m.sessions || [])].sort((x, y) => String(x.date).localeCompare(String(y.date))).pop()?.date || "";
+      const lb = [...(b.m.sessions || [])].sort((x, y) => String(x.date).localeCompare(String(y.date))).pop()?.date || "";
+      return String(lb).localeCompare(String(la)) || String(a.m.name).localeCompare(String(b.m.name), "ko");
+    });
 }

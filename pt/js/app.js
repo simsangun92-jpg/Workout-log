@@ -5,12 +5,12 @@ import { Workout } from "./workout.js";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
 import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js";
 import { renderAI, mountAI } from "./ai.js";
-import { renewalInfo, renewalLabel, renewalList } from "./renewal.js";
+import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js";
 
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 let gateUnlocked = false;
 let syncStop = null;
-let listFilter = "all"; // all | due
+let lastZone = "today"; // 홈 마지막 구역 (회원 상세에서 돌아올 때 그 구역으로)
 let listQuery = "";
 
 /* ---------------- router ---------------- */
@@ -22,7 +22,7 @@ function parse() {
   const [pathPart, queryPart] = raw.split("?");
   const query = new URLSearchParams(queryPart || "");
   const seg = pathPart.split("/").filter(Boolean);
-  if (!seg.length) return { view: "list" };
+  if (!seg.length) return { view: "list", zone: query.get("zone") || "" };
   if (seg[0] === "settings") return { view: "settings" };
   if (seg[0] === "today") return { view: "today" };
   if (seg[0] === "ai") return { view: "ai", memberId: query.get("m") || "" };
@@ -34,7 +34,7 @@ function parse() {
     if (tail === "routine") return { view: "routineForm", id, routineId: seg[3] && seg[3] !== "new" ? decodeURIComponent(seg[3]) : null };
     return { view: "member", id, tab: query.get("tab") || "summary", exercise: query.get("ex") || "" };
   }
-  return { view: "list" };
+  return { view: "list", zone: query.get("zone") || "" };
 }
 
 function go(hash) {
@@ -49,7 +49,7 @@ async function route() {
   if (!Store.db) { try { await Store.init(); } catch (e) { console.error(e); } }
   if (r.view === "settings") return renderSettings();
   if (!(await gateOk())) return;
-  if (r.view === "list") return renderList();
+  if (r.view === "list") return renderList(r.zone);
   if (r.view === "today") return renderToday();
   if (r.view === "ai") return renderAiView(r.memberId);
   const member = Store.get(r.id);
@@ -139,81 +139,200 @@ function showGate(isCloud) {
   });
 }
 
-/* ---------------- 회원 목록 ---------------- */
-function renderList() {
+/* ---------------- 홈: 오늘 수업 · 전체 회원 · 재등록 임박 · 만료 ---------------- */
+const HOME_ZONES = [
+  { id: "today", label: "오늘 수업" },
+  { id: "all", label: "전체 회원" },
+  { id: "soon", label: "재등록 임박" },
+  { id: "expired", label: "만료" }
+];
+
+const lastSessionDate = (m) =>
+  [...(m.sessions || [])].sort((a, b) => String(a.date).localeCompare(String(b.date))).pop()?.date || "";
+
+function homeCounts() {
   const members = Store.members();
+  const expired = expiredList(Store.allMembers());
+  return {
+    today: Store.scheduleItems(todayISO()).length,
+    all: members.length,
+    soon: renewalSoonList(members).length,
+    expired: expired.length
+  };
+}
+
+function segTabs(zone, counts) {
+  return `<div class="seg-tabs">${HOME_ZONES.map((z) => `<button class="seg-tab${z.id === zone ? " on" : ""}" data-zone="${z.id}" aria-pressed="${z.id === zone}">${esc(z.label)} <b>${counts[z.id] ?? 0}</b></button>`).join("")}</div>`;
+}
+
+function renderList(zone) {
+  const z = HOME_ZONES.some((x) => x.id === zone) ? zone : (HOME_ZONES.some((x) => x.id === lastZone) ? lastZone : "today");
+  lastZone = z;
   const all = Store.allMembers();
-  const due = renewalList(members);
-  const totalSessions = all.reduce((a, m) => a + (m.sessions || []).length, 0);
   document.title = "PT Member Log";
   renderInto(`${topBar({
     title: "PT Member Log",
-    sub: `${all.length}명 · 이번 주 수업 ${weekSessions(all)}회`,
+    sub: `${all.filter((m) => !m.archived).length}명 · 이번 주 수업 ${weekSessions(all)}회`,
     actions: `<button class="icon-btn accent" data-act="add-member" aria-label="회원 추가">＋</button>
               <button class="icon-btn" data-go="#/settings" aria-label="설정">⚙️</button>`
   })}
   <div class="page">
     ${Store.mode === "local" ? `<div class="notice mb10"><span class="ic">💾</span><div>${Store.cloudError ? `클라우드 준비가 필요합니다. <b style="color:var(--text2)">supabase-schema.sql</b>을 Supabase SQL Editor에서 실행한 뒤 새로고침하세요.` : `지금은 <b style="color:var(--text2)">내 폰 저장 모드</b>입니다. 회원 링크로 실시간 공유하려면 설정에서 클라우드를 연결하세요.`}</div></div>` : ""}
     ${Store.mode === "cloud" && all.length === 0 ? `<div class="notice warn mb10"><span class="ic">📥</span><div>클라우드가 비어 있습니다. 설정 → <b>시트 회원 6명·기록 클라우드에 넣기</b>로 채우거나, 백업 JSON을 불러온 뒤 올려 주세요.</div></div>` : ""}
-    ${Store.mode === "cloud" ? notesSection() : ""}
-    ${Store.mode === "cloud" ? scheduleSection() : ""}
-    <div class="searchbar"><span>🔍</span><input id="q" value="${esc(listQuery)}" placeholder="회원 이름 검색" autocomplete="off"></div>
-    <div class="filter-bar">
-      <button class="filter-chip${listFilter === "all" ? " on" : ""}" data-list-filter="all">전체 <b>${members.length}</b></button>
-      <button class="filter-chip due${listFilter === "due" ? " on" : ""}" data-list-filter="due">🔔 재등록 임박 <b>${due.length}</b></button>
-    </div>
-    ${listFilter === "due" ? `<div class="renewal-hint"><span>잔여 30% 이하 · 급한 순</span><span>${due.length}명</span></div>` : ""}
-    <div id="list"></div>
-    <div class="section-title">요약</div>
-    <div class="card">
-      <div class="kv"><span class="k">전체 회원</span><span class="v">${all.length}명</span></div>
-      <div class="kv"><span class="k">이번 주 수업</span><span class="v">${weekSessions(all)}회</span></div>
-      <div class="kv"><span class="k">누적 수업 기록</span><span class="v">${totalSessions}회</span></div>
-      <div class="kv" data-list-filter="due" style="cursor:pointer"><span class="k">재등록 임박 <span class="tiny dim">잔여 30% 이하</span></span><span class="v">${due.length}명 ›</span></div>
-      <div class="kv"><span class="k">저장 위치</span><span class="v">${Store.mode === "cloud" ? "☁️ Supabase" : "💾 이 기기"}</span></div>
-    </div>
-    <div style="height:10px"></div>
+    ${segTabs(z, homeCounts())}
+    <div id="zone">${zoneBody(z)}</div>
   </div>
   ${nav("list")}`);
 
-  const paintList = () => {
-    const v = (listQuery || "").trim();
-    let list = Store.members();
-    if (v) list = list.filter((m) => m.name.includes(v) || (m.tag || "").includes(v));
-    if (listFilter === "due") list = renewalList(list).map((x) => x.m);
-    const el = $("#list");
-    if (!el) return;
-    if (!list.length) {
-      el.innerHTML = v
-        ? `<div class="empty"><b>'${esc(v)}' 검색 결과가 없습니다</b></div>`
-        : listFilter === "due"
-          ? emptyState({ em: "✅", title: "재등록 임박 회원이 없습니다", desc: "잔여 30% 이하인 회원이 없습니다" })
-          : emptyState({ em: "👥", title: "회원이 없습니다", desc: "회원을 추가해 주세요", action: `<button class="btn sm primary" data-act="add-member">회원 추가</button>` });
-      el.querySelectorAll("[data-act='add-member']").forEach((b) => {
-        if (b.dataset.bound) return;
-        b.dataset.bound = "1";
-        b.addEventListener("click", addMemberSheet);
-      });
-      return;
-    }
-    el.innerHTML = list.map(memberCard).join("");
-  };
-  paintList();
-
-  const q = $("#q");
-  if (q) q.addEventListener("input", () => { listQuery = q.value; paintList(); });
-  $$("[data-list-filter]").forEach((b) => b.addEventListener("click", () => {
-    const f = b.dataset.listFilter === "due" ? "due" : "all";
-    if (f === listFilter) return;
-    listFilter = f;
-    listQuery = ""; // 필터를 바꾸면 검색어는 비운다(빈 목록으로 보이는 일 방지)
-    renderList();
+  $$("[data-zone]").forEach((b) => b.addEventListener("click", () => {
+    const id = b.dataset.zone;
+    if (id === z) return;
+    go(id === "today" ? "#/" : `#/?zone=${id}`);
   }));
+
+  if (z === "all") {
+    const q = $("#q");
+    if (q) q.addEventListener("input", () => { listQuery = q.value; paintAllList(); });
+    paintAllList();
+  }
   $$("[data-act='add-member']").forEach((b) => {
     if (b.dataset.bound) return;
     b.dataset.bound = "1";
     b.addEventListener("click", addMemberSheet);
   });
+}
+
+function zoneBody(zone) {
+  if (zone === "all") return homeAll();
+  if (zone === "soon") return homeSoon();
+  if (zone === "expired") return homeExpired();
+  return homeToday();
+}
+
+/* ① 오늘 수업 — 기본 진입 구역, 시간순 */
+function homeToday() {
+  const today = todayISO();
+  const items = Store.scheduleItems(today);
+  const doneCount = items.filter((it) => it.done).length;
+  const d = new Date(today + "T00:00:00");
+  const label = `${d.getMonth() + 1}/${d.getDate()} (${["일", "월", "화", "수", "목", "금", "토"][d.getDay()]})`;
+  const upd = String(Store.db?.schedule?.updatedAt || "").slice(0, 10);
+  const stale = !!upd && upd !== today;
+  const updText = upd ? fmtDate(upd, true) : "";
+  return `
+    <div class="section-title">오늘 수업 <span class="tiny dim">${label}${items.length ? ` · ${items.length}건${doneCount ? ` · 완료 ${doneCount}` : ""}` : ""}</span></div>
+    ${items.length
+      ? `<div class="sched-list">${items.map(scheduleCard).join("")}</div>`
+      : emptyState({ em: "☀️", title: "오늘 수업 없음", desc: upd ? `시간표가 ${updText} 기준입니다` : "등록된 시간표가 없습니다", action: `<button class="btn sm" data-go="#/?zone=all">전체 회원 보기</button>` })}
+    ${items.length && stale ? `<div class="home-hint">시간표 갱신 ${esc(updText)}</div>` : ""}
+    ${notesBox()}
+  `;
+}
+
+/* ② 전체 회원 — 기존 목록·검색 그대로 (보관 회원 제외) */
+function homeAll() {
+  const all = Store.allMembers();
+  const members = Store.members();
+  const totalSessions = all.reduce((a, m) => a + (m.sessions || []).length, 0);
+  const due = renewalSoonList(members);
+  const expired = expiredList(all);
+  return `
+    <div class="searchbar"><span>🔍</span><input id="q" value="${esc(listQuery)}" placeholder="회원 이름 검색" autocomplete="off"></div>
+    <div id="list"></div>
+    <div class="section-title">요약</div>
+    <div class="card">
+      <div class="kv"><span class="k">전체 회원</span><span class="v">${members.length}명</span></div>
+      <div class="kv"><span class="k">이번 주 수업</span><span class="v">${weekSessions(all)}회</span></div>
+      <div class="kv"><span class="k">누적 수업 기록</span><span class="v">${totalSessions}회</span></div>
+      <div class="kv" data-zone="soon" style="cursor:pointer"><span class="k">재등록 임박 <span class="tiny dim">잔여 30% 이하</span></span><span class="v">${due.length}명 ›</span></div>
+      <div class="kv" data-zone="expired" style="cursor:pointer"><span class="k">만료 <span class="tiny dim">회차 완료</span></span><span class="v">${expired.length}명 ›</span></div>
+      <div class="kv"><span class="k">저장 위치</span><span class="v">${Store.mode === "cloud" ? "☁️ Supabase" : "💾 이 기기"}</span></div>
+    </div>
+    <div style="height:10px"></div>
+  `;
+}
+
+function paintAllList() {
+  const el = $("#list");
+  if (!el) return;
+  const v = (listQuery || "").trim();
+  let list = Store.members();
+  if (v) list = list.filter((m) => m.name.includes(v) || (m.tag || "").includes(v));
+  if (!list.length) {
+    el.innerHTML = v
+      ? `<div class="empty"><b>'${esc(v)}' 검색 결과가 없습니다</b></div>`
+      : emptyState({ em: "👥", title: "회원이 없습니다", desc: "회원을 추가해 주세요", action: `<button class="btn sm primary" data-act="add-member">회원 추가</button>` });
+    el.querySelectorAll("[data-act='add-member']").forEach((b) => {
+      if (b.dataset.bound) return;
+      b.dataset.bound = "1";
+      b.addEventListener("click", addMemberSheet);
+    });
+    return;
+  }
+  el.innerHTML = list.map(memberCard).join("");
+}
+
+/* ③ 재등록 임박 — 잔여 30% 이하 & 잔여 있음 (만료 제외) */
+function homeSoon() {
+  const soon = renewalSoonList(Store.members());
+  if (!soon.length) {
+    return emptyState({ em: "✅", title: "재등록 임박 회원이 없습니다", desc: "잔여 30% 이하인 회원이 없습니다 (만료는 '만료' 구역)" });
+  }
+  return `<div class="renewal-hint"><span>잔여 30% 이하 · 급한 순</span><span>${soon.length}명</span></div>
+    ${soon.map(soonCard).join("")}
+    <div style="height:10px"></div>`;
+}
+
+function soonCard({ m, info }) {
+  const partners = Store.sharedPartners(m);
+  const last = lastSessionDate(m);
+  return `<div class="member-card" data-go="#/m/${m.id}">
+    ${avatar(m)}
+    <div class="grow">
+      <div class="member-name">${esc(m.name)} ${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ""}
+        ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))}</span>` : ""}</div>
+      <div class="member-meta">
+        <span class="tag danger">🔔 ${esc(renewalLabel(info))}</span>
+        <span>${last ? `마지막 수업 ${esc(fmtDate(last, true))}` : "수업 기록 없음"}</span>
+      </div>
+    </div>
+    <div class="member-right">
+      <span class="rounds"><b>${info.done}</b>/${info.total}</span>
+      <div class="progress" style="width:54px"><i style="width:${info.donePct}%"></i></div>
+    </div>
+  </div>`;
+}
+
+/* ④ 만료 — 회차를 다 쓴 회원 (보관된 회원도 보이게 하되 '보관' 표시) */
+function homeExpired() {
+  const expired = expiredList(Store.allMembers());
+  if (!expired.length) {
+    return emptyState({ em: "🎫", title: "만료 회원이 없습니다", desc: "회차를 다 쓴 회원이 이 구역에 모입니다" });
+  }
+  const archived = expired.filter((x) => x.m.archived).length;
+  return `<div class="renewal-hint"><span>회차 완료 · 최근 수업 순</span><span>${expired.length}명${archived ? ` · 보관 ${archived}` : ""}</span></div>
+    ${expired.map(expiredCard).join("")}
+    <div style="height:10px"></div>`;
+}
+
+function expiredCard({ m, info }) {
+  const last = lastSessionDate(m);
+  return `<div class="member-card" data-go="#/m/${m.id}">
+    ${avatar(m)}
+    <div class="grow">
+      <div class="member-name">${esc(m.name)} ${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ""}
+        ${m.archived ? `<span class="tag">보관</span>` : ""}</div>
+      <div class="member-meta">
+        <span class="tag">만료</span>
+        <span>총 ${info.total}회 완료</span>
+        <span>${last ? `마지막 수업 ${esc(fmtDate(last, true))}` : "수업 기록 없음"}</span>
+      </div>
+    </div>
+    <div class="member-right">
+      <span class="rounds"><b>${info.done}</b>/${info.total}</span>
+      <div class="progress" style="width:54px"><i style="width:100%"></i></div>
+    </div>
+  </div>`;
 }
 
 /* ---------------- 오늘 특이사항 (날짜별 회원 체크리스트) ---------------- */
@@ -756,9 +875,8 @@ document.addEventListener("click", async (e) => {
   if (openRenewal) {
     e.preventDefault();
     e.stopPropagation();
-    listFilter = "due";
     listQuery = "";
-    go("#/");
+    go("#/?zone=soon");
     return;
   }
 
