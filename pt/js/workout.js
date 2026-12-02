@@ -722,6 +722,7 @@ function qiWeightStr(st) {
 function qiResolve(item, date) {
   const prev = Workout.lastSetsFor(item.name, date);
   (item.setList || []).forEach((st, i) => {
+    if (st.time) return; // 초·분으로 말한 시간 기록은 무게로 메우지 않는다
     const p = prev?.sets?.[i] || prev?.sets?.[0];
     if (!p) return;
     if (st.r == null) {
@@ -746,9 +747,11 @@ function qiSetsText(it) {
   if (!list.length) return "세트 없음";
   const wtxt = (s) => (s.w == null ? "맨몸" : `${Math.round(Number(s.w) * 10) / 10}${s.unit === "핀" ? "핀" : "kg"}`);
   const one = list[0];
-  const same = list.every((s) => s.w === one.w && s.r === one.r && s.unit === one.unit);
-  if (same) return `${wtxt(one)} <b>×</b> ${one.r ?? "–"}회 <b>×</b> ${list.length}세트`;
-  return list.map((s, i) => `<span class="qi-dim">${i + 1}</span> ${wtxt(s)}×${s.r ?? "–"}`).join(" · ");
+  const rt = (s) => (s.time ? `${s.r ?? "–"}${s.time}` : `${s.r ?? "–"}회`);
+  const same = list.every((s) => s.w === one.w && s.r === one.r && s.unit === one.unit && s.time === one.time);
+  const oneTxt = one.time && one.w == null ? rt(one) : `${wtxt(one)} <b>×</b> ${rt(one)}`;
+  if (same) return `${oneTxt} <b>×</b> ${list.length}세트`;
+  return list.map((s, i) => `<span class="qi-dim">${i + 1}</span> ${s.time && s.w == null ? rt(s) : `${wtxt(s)}×${rt(s)}`}`).join(" · ");
 }
 
 function qiPreview() {

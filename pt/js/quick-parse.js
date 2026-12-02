@@ -109,11 +109,20 @@ function qpWordToNum(word) {
   return qpSinoToNum(w);
 }
 
+// 열다섯·스물한·서른다섯 같은 합성 수사
+const QP_SMALL = { 하나: 1, 한: 1, 둘: 2, 두: 2, 셋: 3, 세: 3, 넷: 4, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 };
+
 const QP_NUM_WORDS = Object.keys(QP_NATIVE).sort((a, b) => b.length - a.length).join("|") + "|[영공일이삼사오육칠팔구십백천]{1,6}";
 const QP_NUM_RE = new RegExp("(" + QP_NUM_WORDS + ")\\s*(?=" + QP_UNIT_AHEAD + ")", "g");
 
 function qpRepNumeral(text) {
   let s = String(text == null ? "" : text);
+  // 0) 합성 수사 "열다섯" → 15 (앞이 한글이면 낱말 중간이므로 건드리지 않는다)
+  s = s.replace(/(열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)\s*(하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉)/g, (m, tens, small, off, whole) => {
+    const prev = off > 0 ? whole[off - 1] : "";
+    if (/[가-힣0-9]/.test(prev)) return m;
+    return String(QP_NATIVE[tens] + QP_SMALL[small]) + " ";
+  });
   s = s.replace(QP_NUM_RE, (m, word, off, whole) => {
     const prev = off > 0 ? whole[off - 1] : "";
     if (/[가-힣]/.test(prev) && /[가-힣]$/.test(word) && word.length > 1) return m;
@@ -252,7 +261,7 @@ function qpParseSegment(seg) {
   const pm = /(한쪽|양쪽|한발|한팔|한손|각)\s*/.exec(s);
   if (pm) { prefix = pm[1] + " "; s = s.replace(pm[0], " "); }
 
-  let weight = null, unit = "kg", reps = null, sets = null;
+  let weight = null, unit = "kg", reps = null, sets = null, timeUnit = "";
   let weightExplicit = false, repsExplicit = false, setsExplicit = false;
   let m;
 
@@ -272,6 +281,10 @@ function qpParseSegment(seg) {
     else { if (reps === null) reps = a; if (sets === null) sets = b; }
     s = s.replace(m[0], " ");
   }
+
+  // 시간: 30초 / 3분 → 횟수 자리에 담는다 (플랭크·유산소·인터벌)
+  m = /(\d+(?:[.,]\d+)?)\s*(초|분)(?![가-힣])/.exec(s);
+  if (m && reps === null) { reps = qpNum(m[1]); repsExplicit = true; timeUnit = m[2]; s = s.replace(m[0], " "); }
 
   // 무게(단위 있음): 80kg / 80키로
   m = /(\d+(?:[.,]\d+)?)\s*(?:kg|킬로그램|킬로그람|킬로|키로|kilo|k(?![a-z]))/i.exec(s);
@@ -295,7 +308,10 @@ function qpParseSegment(seg) {
     bare.length = 0;
   }
 
-  if (bare.length >= 4 && bare.length % 2 === 0 && reps === null && sets === null) {
+  if (bare.length >= 3 && reps === null && sets === null && bare.slice(1).every((v) => v === bare[1])) {
+    // "사레레 5 15 15 15" → 5kg × 15회 × 3세트
+    weight = bare[0]; reps = bare[1]; sets = bare.length - 1; setsSpecified = true;
+  } else if (bare.length >= 4 && bare.length % 2 === 0 && reps === null && sets === null) {
     for (let i = 0; i < bare.length; i += 2) setList.push({ w: bare[i], r: bare[i + 1] });
     sets = setList.length; setsSpecified = true;
   } else if (reps !== null && sets !== null && bare.length === sets) {
@@ -321,7 +337,7 @@ function qpParseSegment(seg) {
 
   if (weight === null && !bodyweight) bodyweight = true;
   if (!bare0.length && weight === null && reps === null && sets === null) setList.length = 0;
-  setList.forEach((st) => { st.unit = unit; st.bodyweight = bodyweight; st.bwExplicit = bwExplicit; st.prefix = prefix; });
+  setList.forEach((st) => { st.unit = unit; st.bodyweight = bodyweight; st.bwExplicit = bwExplicit; st.prefix = prefix; st.time = timeUnit; });
 
   const name = String(s).replace(/\s+/g, " ").trim();
   return { raw: String(seg || "").trim(), name, weight, unit, reps, sets, setsSpecified, setList, bodyweight,
