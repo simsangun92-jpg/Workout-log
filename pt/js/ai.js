@@ -147,7 +147,7 @@ function bubble(m) {
     ${me ? "" : `<div class="ai-ava">🤖</div>`}
     <div class="ai-col">
       <div class="ai-bubble">${text}</div>
-      ${acts ? `<div class="ai-acts">${acts}</div>` : ""}
+      ${acts ? `<div class="ai-acts"><div class="ai-acts-hint">버튼을 눌러야 저장됩니다</div>${acts}</div>` : ""}
       ${!me && m.model ? `<div class="ai-meta">${esc(m.model)}</div>` : ""}
     </div>
   </div>`;

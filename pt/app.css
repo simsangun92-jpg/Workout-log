@@ -543,10 +543,11 @@ nav.bottom{
 .ai-col{max-width:86%;display:flex;flex-direction:column;gap:6px}
 .ai-msg.me .ai-col{align-items:flex-end}
 .ai-bubble{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.62;word-break:break-word}
-.ai-msg.me .ai-bubble{background:var(--accent-soft);border-color:rgba(249,115,22,.35);color:#ffd9bd}
+.ai-msg.me .ai-bubble{background:rgba(249,115,22,.2);border-color:rgba(249,115,22,.45);color:#ffe2cc}
 .ai-msg.err .ai-bubble{border-color:rgba(239,68,68,.4);background:var(--danger-soft);color:#fca5a5}
 .ai-meta{font-size:10px;color:var(--dim);padding-left:2px}
 .ai-acts{display:flex;flex-direction:column;gap:5px;width:100%}
+.ai-acts-hint{font-size:10.5px;color:var(--dim);padding-left:2px}
 .ai-act{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--ok-soft);border:1px solid rgba(34,197,94,.35);color:#86efac;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:800;text-align:left}
 .ai-act .ai-act-t{color:#a7f3d0;font-weight:600;font-size:11.5px}
 .ai-act.done{opacity:.6}
