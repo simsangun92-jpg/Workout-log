@@ -283,6 +283,69 @@
     color: var(--muted); border-radius: 12px; padding: 11px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
   }
   .btn-reset:active { color: var(--accent); border-color: var(--accent); }
+  /* 🎙️ 한 줄/음성 입력 */
+  .qi-card {
+    background: linear-gradient(180deg, rgba(249,115,22,0.10), rgba(249,115,22,0.02));
+    border: 1px solid rgba(249,115,22,0.42); border-radius: 14px;
+    padding: 11px 12px 12px; margin-bottom: 12px;
+  }
+  .qi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .qi-title { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; }
+  .qi-ver { font-size: 10px; font-weight: 700; color: var(--accent); border: 1px solid rgba(249,115,22,0.45); border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
+  .qi-row { display: flex; gap: 7px; align-items: stretch; }
+  .qi-input {
+    flex: 1; min-width: 0; min-height: 62px; max-height: 132px;
+    background: #121214; border: 1px solid var(--border); border-radius: 10px;
+    color: var(--text); font-family: inherit; font-size: 15px; line-height: 1.42;
+    padding: 9px 11px; outline: none; resize: none;
+  }
+  .qi-input:focus { border-color: var(--accent); }
+  .qi-input::placeholder { color: #55565e; font-size: 12.5px; }
+  .qi-mic {
+    width: 54px; flex-shrink: 0; border-radius: 10px; border: 1px solid var(--border);
+    background: #121214; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; touch-action: manipulation;
+  }
+  .qi-mic:active { border-color: var(--accent); background: var(--accent-soft); }
+  .qi-mic.on { background: var(--danger); border-color: var(--danger); animation: qipulse 1.15s ease-in-out infinite; }
+  @keyframes qipulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+  .qi-actions { display: flex; gap: 7px; margin-top: 8px; }
+  .qi-fill { flex: 1; min-height: 44px; border: none; border-radius: 10px; background: var(--accent); color: #121214; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .qi-clear { width: 64px; border: 1px solid var(--border); background: var(--card2); color: var(--muted); border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .qi-status { font-size: 11.5px; color: var(--muted); margin-top: 7px; line-height: 1.4; }
+  .qi-status:empty { display: none; }
+  .qi-pv { margin-top: 10px; display: none; }
+  .qi-pv.open { display: block; }
+  .qi-item { background: #141417; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; }
+  .qi-item-top { display: flex; align-items: center; gap: 6px; }
+  .qi-item-name { font-size: 14px; font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qi-tag { font-size: 10px; font-weight: 800; border-radius: 5px; padding: 1px 5px; white-space: nowrap; flex-shrink: 0; }
+  .qi-tag.new { color: var(--done); border: 1px solid rgba(34,197,94,0.45); }
+  .qi-tag.old { color: var(--accent); border: 1px solid rgba(249,115,22,0.45); }
+  .qi-x { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; flex-shrink: 0; }
+  .qi-sets { font-size: 12.5px; color: #e4e4e7; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .qi-sets b { color: var(--accent); font-weight: 700; }
+  .qi-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
+  .qi-raw { font-size: 11px; color: #71717a; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qi-edit { border: 1px solid var(--border); background: #121214; color: var(--muted); border-radius: 7px; font-size: 11px; font-weight: 800; padding: 4px 9px; cursor: pointer; flex-shrink: 0; }
+  .qi-edit:active { color: var(--accent); border-color: var(--accent); }
+  .qi-mode { display: flex; gap: 5px; margin-top: 9px; }
+  .qi-mode-btn { flex: 1; min-height: 38px; border: 1px solid var(--border); background: #121214; color: var(--muted); border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .qi-mode-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .qi-foot { display: flex; gap: 7px; margin-top: 8px; }
+  .qi-apply { flex: 1; min-height: 48px; border: none; border-radius: 10px; background: var(--accent); color: #121214; font-size: 15px; font-weight: 800; cursor: pointer; }
+  .qi-cancel { width: 72px; border: 1px solid var(--border); background: var(--card2); color: var(--muted); border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .qi-hint { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: center; }
+  .qi-undo {
+    display: none; align-items: center; gap: 8px; justify-content: space-between;
+    margin-top: 9px; background: rgba(34,197,94,0.10); border: 1px solid rgba(34,197,94,0.38);
+    border-radius: 9px; padding: 7px 10px; font-size: 12px; color: #d1fae5; line-height: 1.35;
+  }
+  .qi-undo.show { display: flex; }
+  .qi-undo button {
+    border: 1px solid rgba(34,197,94,0.5); background: transparent; color: var(--done);
+    border-radius: 7px; font-size: 11.5px; font-weight: 800; padding: 6px 10px; cursor: pointer; flex-shrink: 0;
+  }
   .toast {
     position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
     background: var(--accent); color: #121214; padding: 8px 16px; border-radius: 999px;
@@ -316,6 +379,30 @@
     <div style="font-size:12px;color:var(--muted);text-align:right;" id="doneCount"></div>
   </div>
   <div class="sync-note" id="syncNote"></div>
+
+  <div class="qi-card" id="qiCard">
+    <div class="qi-head">
+      <div class="qi-title">🎙️ 한 줄/음성 입력</div>
+      <span class="qi-ver" id="qiVer">로컬 파서 v8</span>
+    </div>
+    <div class="qi-row">
+      <textarea class="qi-input" id="qiInput" rows="2" enterkeyhint="enter"
+        placeholder="예) 벤치 80 10회 4셋, 인클라인 덤벨 24 12 3셋, 딥스 15개 3셋"
+        aria-label="운동 한 줄 입력"></textarea>
+      <button class="qi-mic" id="qiMic" type="button" onclick="quickMic()" aria-label="음성으로 입력" title="음성으로 입력">🎙️</button>
+    </div>
+    <div class="qi-actions">
+      <button class="qi-fill" type="button" onclick="quickPreview()">자동 채우기</button>
+      <button class="qi-clear" type="button" onclick="quickClear()">지우기</button>
+    </div>
+    <div class="qi-status" id="qiStatus"></div>
+    <div class="qi-pv" id="qiPreview"></div>
+    <div class="qi-undo" id="qiUndo">
+      <span id="qiUndoMsg"></span>
+      <button type="button" onclick="quickUndo()">되돌리기</button>
+    </div>
+  </div>
+
   <div id="exList"></div>
   <button class="add-ex-btn" onclick="openAddSheet()">＋ 운동 종목 추가</button>
   <div class="wt-row">
@@ -354,6 +441,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="./quick-parse.js?v=20261202a"></script>
 <script>
 const DEFAULT_PROGRAM = {
   day1: {
@@ -465,6 +553,9 @@ function showToast(msg) {
 function parseSet(raw) {
   const s = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
   if (!s) return null;
+  // 맨몸(무게 없이) 세트: "맨몸×15"
+  const bw = /^(한쪽|양쪽|한발|각)?\s*(?:맨몸|체중)\s*[x×*]\s*(\d+)\s*회?$/i.exec(s);
+  if (bw) return { prefix: bw[1] ? bw[1] + " " : "", weight: 0, unit: "맨몸", reps: parseInt(bw[2], 10) };
   const m = /^(한쪽|양쪽|한발|각)?\s*(\d+(?:[.,]\d+)?)\s*(kg|킬로|kgf|핀|lb|파운드)?\s*[x×*]\s*(\d+)\s*(회)?$/i.exec(s);
   if (!m) return null;
   let unit = (m[3] || "").toLowerCase();
@@ -479,6 +570,7 @@ function parseSet(raw) {
 }
 
 function buildSet(p) {
+  if (p.unit === "맨몸") return `${p.prefix || ""}맨몸×${p.reps}`;
   const w = String(Math.round(p.weight * 10) / 10);
   return `${p.prefix}${w}${p.unit}×${p.reps}`;
 }
@@ -541,8 +633,12 @@ function adjustSet(exId, idx, kind, sign) {
     p = pv || { prefix: "", weight: 0, unit: "kg", reps: goalRepsOf(ex.goal) };
   }
   if (kind === "w") {
-    const step = (p.unit === "핀") ? 1 : 2.5;
-    p.weight = Math.max(0, Math.round((p.weight + sign * step) * 10) / 10);
+    if (p.unit === "맨몸") {
+      if (sign > 0) { p.unit = "kg"; p.weight = 2.5; }
+    } else {
+      const step = (p.unit === "핀") ? 1 : 2.5;
+      p.weight = Math.max(0, Math.round((p.weight + sign * step) * 10) / 10);
+    }
   } else {
     p.reps = Math.max(1, Math.round(p.reps + sign));
   }
@@ -812,7 +908,7 @@ function renderTabs() {
     const b = document.createElement("button");
     b.className = "tab" + (k === currentDay ? " active" : "");
     b.textContent = PROGRAM[k].label.replace(" 하체·코어", " 코어");
-    b.onclick = () => { currentDay = k; saveState(); render(); };
+    b.onclick = () => { currentDay = k; saveState(); quickClear(); render(); };
     tabs.appendChild(b);
   });
 }
@@ -1441,6 +1537,421 @@ function stopTimer() {
   clearInterval(timerInt);
   document.getElementById("timerDisplay").textContent = "01:30";
   document.getElementById("timerDisplay").classList.remove("done");
+}
+
+// ================= 🎙️ 한 줄/음성 입력 =================
+// quick-parse.js 의 quickParse() 가 문장을 종목·무게·횟수·세트로 나누고,
+// 여기서는 오늘 종목과 맞춰 미리보기 → 확인 후 한 번에 채운다.
+let QP_ITEMS = null;      // 미리보기 항목들
+let QP_MODE = "append";   // append = 이어 붙이기, replace = 덮어쓰기
+let QP_EDIT = null;       // 수정 시트에서 고치는 항목 번호
+let QP_UNDO = null;       // 채우기 직전 상태(되돌리기)
+let QP_REC = null, QP_LISTEN = false;
+
+function qpEl(id) { return document.getElementById(id); }
+
+function qpSetStatus(msg) {
+  const el = qpEl("qiStatus");
+  if (el) el.textContent = msg || "";
+}
+
+function qpCatalog() {
+  return dayExercises(currentDay).map(ex => ({ id: ex.id, name: ex.name }));
+}
+
+function qpSetString(st) {
+  const r = st.r == null ? "" : String(Math.round(st.r));
+  if (st.w == null || !isFinite(Number(st.w)) || Number(st.w) === 0 || st.unit === "맨몸") {
+    return `${st.prefix || ""}맨몸×${r || ""}`;
+  }
+  const unit = st.unit === "핀" ? "핀" : "kg";
+  return `${st.prefix || ""}${Math.round(Number(st.w) * 10) / 10}${unit}×${r || ""}`;
+}
+
+// 세트 수·빠진 횟수·무게를 직전 기록/루틴으로 메워 실제 채울 값을 만든다
+function qpResolveItem(item) {
+  const dayKey = currentDay;
+  let ex = null;
+  if (item.exId) ex = dayExercises(dayKey).filter(e => e.id === item.exId)[0] || null;
+  if (!ex && item.name) ex = dayExercises(dayKey).filter(e => qpNorm(e.name) === qpNorm(item.name))[0] || null;
+  item.exId = ex ? ex.id : null;
+  item.exName = ex ? ex.name : item.name;
+
+  const prev = ex ? getPrev(dayKey, ex) : null;
+  const baseCount = ex ? getCount(dayKey, ex) : 3;
+  let count = item.setsSpecified ? item.setList.length : baseCount;
+  count = Math.max(1, Math.min(MAX_SETS, count));
+  const goalReps = ex ? goalRepsOf(ex.goal) : 0;
+
+  const resolved = [];
+  for (let i = 0; i < count; i++) {
+    const st = item.setList[Math.min(i, item.setList.length - 1)] || {};
+    let w = (st.w == null ? null : Number(st.w));
+    let r = (st.r == null ? null : Math.round(Number(st.r)));
+    const pv = prev && prev.sets[i] ? parseSet(prev.sets[i]) : null;
+    if (r == null) r = (pv && pv.reps) ? pv.reps : (goalReps || 10);
+    // 무게를 말하지 않았으면 직전 세트의 kg 무게를 그대로 쓴다 ("맨몸"이라고 했으면 그대로 두고)
+    if (w == null && !st.bwExplicit && pv && pv.unit === "kg" && pv.weight > 0) w = pv.weight;
+    resolved.push({
+      w: w,
+      r: r,
+      unit: (w == null ? "kg" : (st.unit === "핀" ? "핀" : "kg")),
+      bodyweight: (w == null),
+      prefix: st.prefix || ""
+    });
+  }
+  item.resolved = resolved;
+  item.count = count;
+  item.isNew = !ex;
+  item.fromPrev = (!item.setsSpecified && !!ex);
+}
+
+function qpSetsText(item) {
+  const rs = item.resolved || [];
+  if (!rs.length) return "";
+  const unitTxt = st => st.w == null ? "맨몸" : `${Math.round(Number(st.w) * 10) / 10}${st.unit}`;
+  const one = rs[0];
+  const same = rs.every(x => x.w === one.w && x.r === one.r && x.unit === one.unit);
+  if (same) return `${unitTxt(one)} <b>×</b> ${one.r}회 <b>×</b> ${rs.length}세트`;
+  return rs.map((st, i) => `<span style="color:#71717a;">${i + 1}</span> ${unitTxt(st)}×${st.r}`).join(" · ");
+}
+
+function quickPreview() {
+  const input = qpEl("qiInput");
+  const box = qpEl("qiPreview");
+  if (!input || !box) return;
+  const text = (input.value || "").trim();
+  if (!text) {
+    qpSetStatus("말하거나 입력해 주세요. 예) 벤치 80 10회 4셋");
+    box.classList.remove("open"); box.innerHTML = ""; QP_ITEMS = null;
+    return;
+  }
+  const items = quickParse(text, qpCatalog());
+  if (!items.length) {
+    QP_ITEMS = null;
+    box.classList.remove("open"); box.innerHTML = "";
+    qpSetStatus("종목과 숫자를 못 찾았어요. 예) 벤치 80 10회 4셋");
+    return;
+  }
+  items.forEach(qpResolveItem);
+  QP_ITEMS = items;
+  qpSetStatus("");
+  renderQuickPreview();
+}
+
+function renderQuickPreview() {
+  const box = qpEl("qiPreview");
+  if (!box) return;
+  const items = QP_ITEMS || [];
+  if (!items.length) { box.classList.remove("open"); box.innerHTML = ""; return; }
+
+  const rows = items.map((it, i) => `
+    <div class="qi-item">
+      <div class="qi-item-top">
+        <span class="qi-item-name">${i + 1}. ${esc(it.exName || it.name)}</span>
+        ${it.isNew ? `<span class="qi-tag new">새 종목</span>` : `<span class="qi-tag old">오늘 종목</span>`}
+        <button class="qi-x" type="button" onclick="quickDrop(${i})" aria-label="이 종목 빼기">✕</button>
+      </div>
+      <div class="qi-sets">${qpSetsText(it)}</div>
+      <div class="qi-item-foot">
+        <span class="qi-raw">“${esc(it.raw)}”${it.fromPrev ? " · 세트 수는 기존대로" : ""}</span>
+        <button class="qi-edit" type="button" onclick="quickEdit(${i})">수정</button>
+      </div>
+    </div>`).join("");
+
+  box.innerHTML = rows + `
+    <div class="qi-mode">
+      <button class="qi-mode-btn ${QP_MODE === "append" ? "active" : ""}" type="button" onclick="quickSetMode('append')">이어 붙이기</button>
+      <button class="qi-mode-btn ${QP_MODE === "replace" ? "active" : ""}" type="button" onclick="quickSetMode('replace')">덮어쓰기</button>
+    </div>
+    <div class="qi-hint">${QP_MODE === "append" ? "비어 있는 세트부터 채워요" : "1세트부터 새로 써요"}</div>
+    <div class="qi-foot">
+      <button class="qi-apply" type="button" onclick="quickApply()">오늘 운동에 채우기</button>
+      <button class="qi-cancel" type="button" onclick="quickCancelPreview()">취소</button>
+    </div>`;
+  box.classList.add("open");
+}
+
+function quickSetMode(m) {
+  QP_MODE = m === "replace" ? "replace" : "append";
+  renderQuickPreview();
+}
+
+function quickCancelPreview() {
+  QP_ITEMS = null;
+  const box = qpEl("qiPreview");
+  if (box) { box.classList.remove("open"); box.innerHTML = ""; }
+  qpSetStatus("");
+}
+
+function quickDrop(i) {
+  if (!QP_ITEMS) return;
+  QP_ITEMS.splice(i, 1);
+  if (!QP_ITEMS.length) { quickCancelPreview(); return; }
+  renderQuickPreview();
+}
+
+function quickClear() {
+  const input = qpEl("qiInput");
+  if (input) input.value = "";
+  quickCancelPreview();
+  if (QP_LISTEN && QP_REC) { try { QP_REC.stop(); } catch (e) { /* ignore */ } }
+}
+
+// ---------- 한 종목 수정 시트 ----------
+function quickEdit(i) {
+  const item = QP_ITEMS && QP_ITEMS[i];
+  if (!item) return;
+  QP_EDIT = i;
+  const lines = (item.resolved || []).map(st => `${st.w == null ? "맨몸" : Math.round(Number(st.w) * 10) / 10} x ${st.r}`).join("\n");
+  document.getElementById("sheet").innerHTML = `
+    <div class="sheet-title">채우기 전 확인</div>
+    <div class="sheet-sub">숫자가 잘못 잡혔으면 여기서 고치세요. 한 줄이 한 세트입니다.</div>
+    <div class="fld">
+      <label class="fld-label" for="qpName">종목명</label>
+      <input class="fld-inp" id="qpName" type="text" value="${esc(item.exName || item.name)}" maxlength="40" autocomplete="off">
+    </div>
+    <div class="fld">
+      <label class="fld-label" for="qpSets">세트별 기록 (무게 x 횟수, 핀·맨몸도 됨)</label>
+      <textarea class="fld-inp" id="qpSets" rows="6" style="min-height:136px;line-height:1.7;resize:vertical;">${esc(lines)}</textarea>
+      <div class="chip-row">
+        <button class="chip" type="button" onclick="qpEditSame()">모두 같은 값으로</button>
+        <button class="chip" type="button" onclick="qpEditAddSet()">세트 한 줄 추가</button>
+      </div>
+    </div>
+    <div class="sheet-btns">
+      <button class="btn btn-ghost" onclick="closeSheet()">취소</button>
+      <button class="btn btn-save" onclick="quickEditSave()">확인</button>
+    </div>`;
+  openSheet();
+}
+
+function qpEditSame() {
+  const el = document.getElementById("qpSets");
+  if (!el) return;
+  const first = String(el.value || "").split(/\n/)[0].trim();
+  if (!first) return;
+  const n = String(el.value || "").split(/\n/).length;
+  el.value = Array(Math.max(1, n)).fill(first).join("\n");
+}
+
+function qpEditAddSet() {
+  const el = document.getElementById("qpSets");
+  if (!el) return;
+  const lines = String(el.value || "").split(/\n/).filter(x => x.trim());
+  const last = lines.length ? lines[lines.length - 1].trim() : "";
+  el.value = (String(el.value || "").replace(/\s+$/, "") + "\n" + (last || ""));
+  el.focus();
+}
+
+function quickEditSave() {
+  const item = QP_ITEMS && QP_ITEMS[QP_EDIT];
+  const nameEl = document.getElementById("qpName");
+  const setsEl = document.getElementById("qpSets");
+  if (!item || !nameEl || !setsEl) { closeSheet(); return; }
+
+  const name = (nameEl.value || "").replace(/\s+/g, " ").trim();
+  if (name) item.name = name;
+
+  const lines = String(setsEl.value || "").split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const resolved = [];
+  lines.forEach(line => {
+    const nums = (line.match(/\d+(?:[.,]\d+)?/g) || []).map(n => parseFloat(String(n).replace(",", ".")));
+    if (!nums.length) return;
+    const unit = /핀/.test(line) ? "핀" : "kg";
+    const bw = /맨몸|체중/.test(line);
+    if (bw) resolved.push({ w: null, r: Math.round(nums[0]), unit: "kg", bodyweight: true, prefix: "" });
+    else if (nums.length >= 2) resolved.push({ w: nums[0], r: Math.round(nums[1]), unit, bodyweight: false, prefix: "" });
+    else resolved.push({ w: nums[0], r: null, unit, bodyweight: false, prefix: "" });
+  });
+
+  if (resolved.length) {
+    item.resolved = resolved.slice(0, MAX_SETS);
+    item.count = item.resolved.length;
+    item.setsSpecified = true;
+    item.fromPrev = false;
+  }
+  const hit = qpMatch(item.name, qpCatalog());
+  item.exId = hit ? hit.id : null;
+  item.exName = hit ? hit.name : item.name;
+  item.isNew = !hit || !hit.id;
+  closeSheet();
+  renderQuickPreview();
+}
+
+// ---------- 채우기 / 되돌리기 ----------
+function qpSnapshot() {
+  QP_UNDO = JSON.stringify({
+    draft: state.draft, counts: state.counts, custom: state.custom, order: state.order
+  });
+}
+
+function qpShowUndo(on, msg) {
+  const box = qpEl("qiUndo");
+  const txt = qpEl("qiUndoMsg");
+  if (!box || !txt) return;
+  txt.textContent = msg || "";
+  box.classList.toggle("show", !!on);
+  clearTimeout(window._qpUndoT);
+  if (on) window._qpUndoT = setTimeout(() => { box.classList.remove("show"); QP_UNDO = null; }, 15000);
+}
+
+function quickApply() {
+  const items = QP_ITEMS || [];
+  if (!items.length) return;
+  qpSnapshot();
+  const dayKey = currentDay;
+  let created = 0, filled = 0, firstId = null;
+
+  items.forEach(item => {
+    const sets = (item.resolved || []).filter(st => st.r != null || st.w != null);
+    if (!sets.length) return;
+
+    let ex = item.exId ? dayExercises(dayKey).filter(e => e.id === item.exId)[0] : null;
+    if (!ex) ex = dayExercises(dayKey).filter(e => qpNorm(e.name) === qpNorm(item.name))[0] || null;
+
+    if (!ex) {
+      const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      const repsTxt = sets[0] && sets[0].r != null ? String(sets[0].r) : "";
+      const goal = cutGoal(sets.length, repsTxt) || `${sets.length}세트`;
+      state.custom[dayKey] = customExercises(dayKey).concat([{ id, name: item.name, goal, sets: sets.length, rest: 90, rir: "2" }]);
+      state.order[dayKey] = ensureOrder(dayKey);
+      if (!state.counts[dayKey]) state.counts[dayKey] = {};
+      state.counts[dayKey][id] = sets.length;
+      created++;
+      ex = dayExercises(dayKey).filter(e => e.id === id)[0];
+    }
+    if (!ex) return;
+
+    const cur = getCount(dayKey, ex);
+    let start = 0;
+    if (QP_MODE === "append") {
+      const probe = getDraft(dayKey, ex.id, cur, ex.rir);
+      while (start < cur && String(probe.sets[start] || "").trim() !== "") start++;
+    }
+    const want = QP_MODE === "replace" ? Math.max(cur, sets.length) : Math.max(cur, start + sets.length);
+    const cnt = Math.max(1, Math.min(MAX_SETS, want));
+    saveCount(dayKey, ex.id, cnt);
+    const d = getDraft(dayKey, ex.id, cnt, ex.rir);
+    for (let i = 0; i < sets.length; i++) {
+      const k = start + i;
+      if (k >= cnt) break;
+      d.sets[k] = qpSetString(sets[i]);
+      d.done[k] = false;
+      filled++;
+    }
+    if (!firstId) firstId = ex.id;
+  });
+
+  saveState();
+  QP_ITEMS = null;
+  const box = qpEl("qiPreview");
+  if (box) { box.classList.remove("open"); box.innerHTML = ""; }
+  const input = qpEl("qiInput");
+  if (input) input.value = "";
+  render();
+  qpShowUndo(true, `${items.length}개 종목 ${filled}세트 채움${created ? ` · 새 종목 ${created}개 추가` : ""}`);
+  if (firstId) {
+    setTimeout(() => {
+      const card = document.getElementById("card_" + firstId);
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 120);
+  }
+}
+
+function quickUndo() {
+  if (!QP_UNDO) return;
+  try {
+    const s = JSON.parse(QP_UNDO);
+    state.draft = s.draft || {};
+    state.counts = s.counts || {};
+    state.custom = s.custom || {};
+    state.order = s.order || {};
+    saveState();
+    render();
+    showToast("채우기 전으로 되돌렸어요");
+  } catch (e) { /* ignore */ }
+  QP_UNDO = null;
+  qpShowUndo(false);
+}
+
+// ---------- 🎙️ 음성 입력 (Web Speech API) ----------
+function qpMicState(on) {
+  const b = qpEl("qiMic");
+  if (!b) return;
+  b.classList.toggle("on", !!on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.setAttribute("aria-label", on ? "음성 입력 멈추기" : "음성으로 입력");
+  b.textContent = on ? "●" : "🎙️";
+}
+
+function quickMic() {
+  if (QP_LISTEN) {
+    if (QP_REC) { try { QP_REC.stop(); } catch (e) { /* ignore */ } }
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    qpSetStatus("이 브라우저는 음성 인식을 지원하지 않아요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+    return;
+  }
+  const input = qpEl("qiInput");
+  if (!input) return;
+
+  let base = (input.value || "").trim();
+  if (base && !/[\s,]$/.test(base)) base += " ";
+  let got = false;
+
+  try { QP_REC = new SR(); } catch (e) {
+    qpSetStatus("음성 인식을 시작하지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+    return;
+  }
+  QP_REC.lang = "ko-KR";
+  QP_REC.continuous = true;
+  QP_REC.interimResults = true;
+  QP_REC.maxAlternatives = 1;
+
+  QP_REC.onstart = () => {
+    QP_LISTEN = true;
+    qpMicState(true);
+    qpSetStatus("듣는 중… 다 말하면 자동으로 정리해요");
+  };
+  QP_REC.onresult = (ev) => {
+    got = true;
+    let fin = "", tmp = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      const t = (r && r[0] && r[0].transcript) ? r[0].transcript : "";
+      if (r.isFinal) fin += t; else tmp += t;
+    }
+    if (fin) base = (base + fin).replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ");
+    input.value = (base + tmp).replace(/\s+/g, " ");
+    if (tmp) qpSetStatus("듣는 중… " + tmp);
+  };
+  QP_REC.onerror = (ev) => {
+    const err = (ev && ev.error) || "";
+    if (err === "aborted") return;
+    if (err === "no-speech") qpSetStatus("소리가 안 들렸어요. 🎙️를 다시 눌러 주세요.");
+    else if (err === "not-allowed" || err === "service-not-allowed") qpSetStatus("마이크 권한이 막혀 있어요. 주소창의 🔒 → 마이크 '허용' 후 다시 눌러 주세요. 키보드 마이크(🎙️)도 돼요.");
+    else if (err === "network") qpSetStatus("음성 인식 서버에 연결하지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+    else if (err === "audio-capture") qpSetStatus("마이크를 찾지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+    else qpSetStatus("음성 인식이 안 됐어요(" + err + "). 키보드 마이크(🎙️)로 말씀해 주세요.");
+  };
+  QP_REC.onend = () => {
+    QP_LISTEN = false;
+    qpMicState(false);
+    const v = (input.value || "").trim();
+    if (v && got) { qpSetStatus(""); quickPreview(); }
+    else if (!v) qpSetStatus("아무 말도 안 들렸어요. 🎙️를 다시 눌러 주세요.");
+  };
+
+  try {
+    QP_REC.start();
+  } catch (e) {
+    QP_LISTEN = false;
+    qpMicState(false);
+    qpSetStatus("음성 인식을 시작하지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+  }
 }
 
 render();
