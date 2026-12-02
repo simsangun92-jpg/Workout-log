@@ -135,9 +135,9 @@ function wrapText(ctx, str, x, y, maxW, size, weight, color, lh) {
 function footer(ctx) {
   ctx.strokeStyle = C.line; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(PAD, 1210); ctx.lineTo(W - PAD, 1210); ctx.stroke();
-  txt(ctx, "심상운 · 1:1 퍼스널트레이너", PAD, 1268, { size: 36, weight: 800 });
+  txt(ctx, "심상운 · 1:1 퍼스널트레이너", PAD, 1262, { size: 36, weight: 800 });
+  txt(ctx, "회원 동의 후 게시 · 이름 비공개", W - PAD, 1258, { size: 22, weight: 600, color: C.gray, align: "right" });
   txt(ctx, "시니어 · 운동이 처음인 분을 위한 근력 수업", PAD, 1312, { size: 28, weight: 700, color: C.gray });
-  txt(ctx, "회원 동의 후 게시 · 이름 비공개", W - PAD, 1312, { size: 24, weight: 600, color: C.gray, align: "right" });
 }
 
 function header(ctx, label, note) {
@@ -273,7 +273,7 @@ function drawExerciseCard(ctx, m, cmp) {
   const line2 = `무게가 ${kg(gain)}kg 올랐습니다. 기록이 쌓이면 무게는 따라옵니다.`;
   const y1 = wrapText(ctx, line1, PAD, 872, W - PAD * 2, 44, 700, C.white, 60);
   const y2 = wrapText(ctx, line2, PAD, y1 + 60, W - PAD * 2, 44, 700, C.white, 60);
-  wrapText(ctx, "숫자만 보지 마세요. 그 숫자를 만든 건 매주 두 번의 꾸준함입니다.", PAD, Math.max(1050, y2 + 58), W - PAD * 2, 33, 600, C.gray, 46);
+  wrapText(ctx, "숫자만 보지 마세요. 그 숫자를 만든 건 매주 두 번의 꾸준함입니다.", PAD, Math.max(1080, y2 + 58), W - PAD * 2, 33, 600, C.gray, 46);
 
   footer(ctx);
 }

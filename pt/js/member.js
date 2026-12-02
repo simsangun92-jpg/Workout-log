@@ -7,7 +7,7 @@ import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
 import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
-import { openShareCard } from "./sharecard.js?v=144";
+import { openShareCard } from "./sharecard.js?v=145";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
