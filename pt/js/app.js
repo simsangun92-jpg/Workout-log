@@ -206,6 +206,7 @@ function renderList() {
     const f = b.dataset.listFilter === "due" ? "due" : "all";
     if (f === listFilter) return;
     listFilter = f;
+    listQuery = ""; // 필터를 바꾸면 검색어는 비운다(빈 목록으로 보이는 일 방지)
     renderList();
   }));
   $$("[data-act='add-member']").forEach((b) => {
