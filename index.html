@@ -302,9 +302,10 @@
   .qi-input:focus { border-color: var(--accent); }
   .qi-input::placeholder { color: #55565e; font-size: 12.5px; }
   .qi-mic {
-    width: 54px; flex-shrink: 0; border-radius: 10px; border: 1px solid var(--border);
-    background: #121214; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer;
+    width: 54px; flex-shrink: 0; border-radius: 10px; border: 1px solid rgba(249,115,22,0.5);
+    background: var(--accent-soft); color: var(--text); font-size: 22px; line-height: 1; cursor: pointer;
     display: flex; align-items: center; justify-content: center; touch-action: manipulation;
+    padding: 0;
   }
   .qi-mic:active { border-color: var(--accent); background: var(--accent-soft); }
   .qi-mic.on { background: var(--danger); border-color: var(--danger); animation: qipulse 1.15s ease-in-out infinite; }
