@@ -1,11 +1,35 @@
 /* workout.js — PT 수업 운동 기록 (직전 수업 배너·말로 채우기·세트 증감·순서·타이머·요약 복사) */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js";
 import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=149";
+import { Cloud, Pin } from "./store.js";
 
-/* 🎙️ 말로 수업 채우기 상태 — 화면을 다시 그려도 입력·미리보기가 살아 있게 모듈에 둔다 */
-const QI = { text: "", items: null, notes: "", rec: null, listening: false };
-function qiReset() { QI.text = ""; QI.items = null; QI.notes = ""; }
+/* 🎙️ 말로 오늘 수업 내용 정리 상태 — 화면을 다시 그려도 입력·미리보기가 살아 있게 모듈에 둔다 */
+const QI = { text: "", items: null, notes: "", parts: [], ai: false, busy: false, rec: null, listening: false };
+function qiReset() { QI.text = ""; QI.items = null; QI.notes = ""; QI.parts = []; QI.ai = false; }
 function qiStopRec() { try { QI.rec && QI.rec.stop(); } catch { /* ignore */ } }
+
+/* 💾 수업 기록 자동 임시저장 — 이 기기(localStorage)에 회원·수업별 초안을 남긴다
+ *   key: ptlog_workout_draft_v1:{memberId}:{sessionId|new}
+ *   [수업 저장]을 마치거나 삭제하면 지운다. 14일이 지난 초안은 버린다. */
+const DRAFT_PREFIX = "ptlog_workout_draft_v1";
+const DRAFT_TTL = 14 * 24 * 60 * 60 * 1000;
+function draftStorageKey(memberId, sessionId) { return `${DRAFT_PREFIX}:${memberId}:${sessionId || "new"}`; }
+function draftRemove(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } }
+function draftRead(key) {
+  let raw;
+  try { raw = localStorage.getItem(key); } catch { return null; }
+  if (!raw) return null;
+  let data;
+  try { data = JSON.parse(raw); } catch { draftRemove(key); return null; }
+  if (!data || data.v !== 1) { draftRemove(key); return null; }
+  const t = Date.parse(data.savedAt || "");
+  if (Number.isFinite(t) && Date.now() - t > DRAFT_TTL) { draftRemove(key); return null; }
+  return data;
+}
+function draftWrite(key, data) {
+  try { localStorage.setItem(key, JSON.stringify(data)); return true; }
+  catch { return false; }
+}
 
 export const PARTS = [
   { key: "가슴", group: "상체 밀기" },
@@ -25,6 +49,11 @@ export const Workout = {
   prev: null,
   timer: { secs: 90, left: 90, running: false, id: null },
   scrollY: 0,
+  draftKey: "",
+  draftBase: null,
+  restored: false,
+  dirty: false,
+  draftSavedAt: null,
 
   /* ---------- draft ---------- */
   emptyExercise(p = {}) {
@@ -53,21 +82,134 @@ export const Workout = {
   start(member, session) {
     this.member = member;
     qiReset();
+    qiStopRec();
     this.timer = { secs: 90, left: 90, running: false, id: null };
+    let base;
     if (session) {
-      this.draft = this.fromSession(session);
+      base = this.fromSession(session);
     } else {
       const last = this.lastSession(member);
-      this.draft = {
+      base = {
         id: null, date: todayISO(), routineName: last?.routineName || "", rounds: "",
         memo: "", exercises: []
       };
     }
-    this.prev = this.previousSession(member, this.draft);
-    if (!this.draft.exercises.length && !session && member.routines?.length) {
-      // 루틴 기본값은 자동 적용하지 않고 버튼으로 (직전 수업 우선)
+    this.draft = base;
+    this.prev = this.previousSession(member, base);
+    this.draftKey = draftStorageKey(member.id, session?.id || "new");
+    this.draftBase = JSON.parse(JSON.stringify(base));
+    this.restored = false;
+    this.dirty = false;
+    this.draftSavedAt = null;
+    // 작성 중이던 초안이 있으면 그대로 불러온다(새로고침·뒤로가기·앱 재실행 모두)
+    const saved = draftRead(this.draftKey);
+    if (saved) {
+      this.applyDraft(base, saved);
+      this.restored = true;
+      this.dirty = true;
+      this.draftSavedAt = saved.savedAt || null;
+      this.prev = this.previousSession(member, base);
     }
     return this.draft;
+  },
+
+  /* ---------- 💾 초안 ---------- */
+  applyDraft(d, saved) {
+    if (saved.date) d.date = saved.date;
+    if (saved.rounds != null) d.rounds = saved.rounds;
+    if (saved.routineName) d.routineName = saved.routineName;
+    if (saved.memo != null) d.memo = saved.memo;
+    if (Array.isArray(saved.exercises)) {
+      d.exercises = saved.exercises.map((e) => this.emptyExercise({
+        key: e.key, name: e.name, part: e.part, goal: e.goal, rest: e.rest, rir: e.rir, memo: e.memo,
+        sets: (e.sets || []).map((s) => ({ w: s.w ?? "", r: s.r ?? "", done: !!s.done }))
+      }));
+    }
+    if (saved.qi) {
+      QI.text = saved.qi.text || "";
+      QI.notes = saved.qi.notes || "";
+      QI.items = null;
+    }
+  },
+
+  /* 실제로 적은 내용이 있는지 — 종목 이름만 불러온 상태로는 초안을 만들지 않는다 */
+  hasContent() {
+    const d = this.draft;
+    if (!d) return false;
+    if (String(d.memo || "").trim()) return true;
+    if (String(QI.text || "").trim()) return true;
+    if (String(QI.notes || "").trim()) return true;
+    return (d.exercises || []).some((e) =>
+      String(e.memo || "").trim() ||
+      (e.sets || []).some((s) => String(s.w ?? "").trim() || String(s.r ?? "").trim() || s.done));
+  },
+
+  draftSave() {
+    if (this.draftSuppress || !this.draftKey || !this.draft) return;
+    if (!this.hasContent()) {
+      draftRemove(this.draftKey);
+      this.dirty = false;
+      this.updateDraftUI();
+      return;
+    }
+    const d = this.draft;
+    const data = {
+      v: 1,
+      savedAt: new Date().toISOString(),
+      date: d.date,
+      rounds: d.rounds ?? "",
+      routineName: d.routineName || "",
+      memo: d.memo || "",
+      exercises: (d.exercises || []).map((e) => ({
+        key: e.key, name: e.name, part: e.part, goal: e.goal, rest: e.rest, rir: e.rir, memo: e.memo,
+        sets: (e.sets || []).map((s) => ({ w: s.w ?? "", r: s.r ?? "", done: !!s.done }))
+      })),
+      qi: { text: QI.text || "", notes: QI.notes || "" }
+    };
+    if (draftWrite(this.draftKey, data)) {
+      this.draftSavedAt = data.savedAt;
+      this.dirty = true;
+    }
+    this.updateDraftUI();
+  },
+
+  draftClear() {
+    if (this.draftKey) draftRemove(this.draftKey);
+    this.restored = false;
+    this.dirty = false;
+    this.draftSavedAt = null;
+    this.updateDraftUI();
+  },
+
+  draftDiscard() {
+    if (this.draftKey) draftRemove(this.draftKey);
+    let base = this.draftBase;
+    try { base = JSON.parse(JSON.stringify(this.draftBase)); } catch { /* ignore */ }
+    if (base) this.draft = base;
+    QI.text = ""; QI.items = null; QI.notes = "";
+    this.restored = false;
+    this.dirty = false;
+    this.draftSavedAt = null;
+    this.prev = this.previousSession(this.member, this.draft);
+    this.draftSuppress = true; // 비운 뒤 다시 그리면서 초안을 되살리지 않는다
+    this.rerender();
+    this.draftSuppress = false;
+    toast("임시 기록을 비웠습니다");
+  },
+
+  draftSavedLabel() {
+    const dt = this.draftSavedAt ? new Date(this.draftSavedAt) : null;
+    if (!dt || isNaN(dt.getTime())) return "이 기기에 자동 저장";
+    const hh = String(dt.getHours()).padStart(2, "0"), mm = String(dt.getMinutes()).padStart(2, "0");
+    const now = new Date();
+    if (dt.toDateString() === now.toDateString()) return `오늘 ${hh}:${mm} 자동 저장`;
+    return `${dt.getMonth() + 1}월 ${dt.getDate()}일 ${hh}:${mm} 자동 저장`;
+  },
+
+  updateDraftUI() {
+    const pill = document.getElementById("draftPill");
+    if (pill) pill.hidden = !this.dirty;
+    document.querySelectorAll('[data-act="save"]').forEach((b) => b.classList.toggle("needs-save", !!this.dirty));
   },
 
   sortedSessions(member) {
@@ -162,11 +304,21 @@ export const Workout = {
           </div>
         </div>
         <div class="top-actions">
+          <span class="draft-pill" id="draftPill"${this.dirty ? "" : " hidden"} title="기기에 임시저장됨 — [수업 저장]을 눌러야 정식 저장됩니다">● 미저장</span>
           <button class="btn sm primary" data-act="save">저장</button>
         </div>
       </div>
     </header>
     <div class="page" id="workout-root">
+      ${this.restored ? `<div class="card draft-card mb10">
+        <div class="row between">
+          <div class="grow">
+            <div class="draft-title">💾 작성 중이던 임시 기록을 불러왔어요</div>
+            <div class="tiny muted mt6">${esc(this.draftSavedLabel())} · 이 화면을 나가도 지워지지 않아요. [수업 저장]을 누르면 정식으로 저장됩니다.</div>
+          </div>
+          <button class="btn sm soft" data-act="draft-clear" style="flex-shrink:0">초안 비우기</button>
+        </div>
+      </div>` : ""}
       ${prev ? lastSessionBanner(prev, this.volume(prev.exercises), this.focus(prev.exercises)) : `
         <div class="notice mb10"><span class="ic">💡</span><div>첫 수업 기록입니다. 루틴을 불러오거나 종목을 추가해 시작하세요.</div></div>`}
 
@@ -199,17 +351,17 @@ export const Workout = {
 
       <div class="qi-card mb10" id="qiCard">
         <div class="qi-head">
-          <div class="qi-title">🎙️ 말로 수업 채우기</div>
-          <span class="qi-ver">종목 + 메모</span>
+          <div class="qi-title">🎙️ 말로 오늘 수업 내용 정리</div>
+          <span class="qi-ver">AI 정리 · 종목 + 메모</span>
         </div>
         <div class="qi-row">
-          <textarea class="qi-input" id="qiInput" rows="2" enterkeyhint="enter"
-            placeholder="예) 레그프레스 40 10회 3셋, 랫풀다운 30 12 3셋, 무릎 통증 없이 진행함"
-            aria-label="수업 한 줄 입력">${esc(QI.text)}</textarea>
+          <textarea class="qi-input" id="qiInput" rows="3" enterkeyhint="enter"
+            placeholder="수업 끝나고 편하게 말하세요. 예) 오늘 무릎 뻐근하다 해서 숏푯 먼저 하고 레그프레스 20키로 10개 3세트, 왼쪽 골반 빠지는 거 교정함"
+            aria-label="오늘 수업 내용 말하기">${esc(QI.text)}</textarea>
           <button class="qi-mic" id="qiMic" type="button" data-act="qi-mic" aria-label="음성으로 입력" title="음성으로 입력">🎙️</button>
         </div>
         <div class="qi-actions">
-          <button class="qi-fill" type="button" data-act="qi-parse">자동 채우기</button>
+          <button class="qi-fill" type="button" data-act="qi-parse">AI로 수업 정리</button>
           <button class="qi-clear" type="button" data-act="qi-clear">지우기</button>
         </div>
         <div class="qi-status" id="qiStatus"></div>
@@ -266,8 +418,14 @@ export const Workout = {
       const card = btn.closest("[data-ex]");
       const idx = card ? Number(card.dataset.ex) : -1;
 
-      if (act === "back") return history.back();
+      if (act === "back") {
+        // 자동 임시저장이 이미 되어 있으니 나가기를 막지 않고, 안내만 짧게 띄운다
+        this.draftSave();
+        if (this.hasContent()) toast("임시저장했어요 · 나중에 들어와서 [수업 저장]을 누르면 됩니다", { duration: 2800 });
+        return history.back();
+      }
       if (act === "save") return this.save();
+      if (act === "draft-clear") return this.draftDiscard();
       if (act === "copy-summary") {
         const ok = await copyText(this.summaryText(member, d, this.prev));
         toast(ok ? "수업 요약을 복사했습니다" : "복사 실패 — 길게 눌러 복사해 주세요");
@@ -326,11 +484,12 @@ export const Workout = {
         btn.closest(".set-row").classList.toggle("done", set.done);
         this.startTimer(ex.rest);
         updateVolumeBox(member, d, this);
+        this.draftSave();
         return;
       }
-      if (act === "qi-parse") return qiPreview();
+      if (act === "qi-parse") return qiSummarize();
       if (act === "qi-mic") return qiMic();
-      if (act === "qi-clear") return qiClear();
+      if (act === "qi-clear") { qiClear(); this.draftSave(); return; }
       if (act === "qi-drop") return qiDrop(Number(btn.dataset.qi));
       if (act === "qi-cancel") return qiCancelPreview();
       if (act === "qi-append") return qiApply("append");
@@ -354,17 +513,16 @@ export const Workout = {
       else if (t.dataset.field === "rounds") d.rounds = t.value;
       else if (t.dataset.field === "memo") d.memo = t.value;
       const card = t.closest("[data-ex]");
-      if (!card) return;
-      const ex = d.exercises[Number(card.dataset.ex)];
-      if (!ex) return;
-      if (t.dataset.set !== undefined) {
+      const ex = card ? d.exercises[Number(card.dataset.ex)] : null;
+      if (ex && t.dataset.set !== undefined) {
         const si = Number(t.dataset.set);
         if (t.dataset.k === "w") ex.sets[si].w = t.value;
         if (t.dataset.k === "r") ex.sets[si].r = t.value;
         updateVolumeBox(member, d, this);
-      } else if (t.dataset.k === "exmemo") {
+      } else if (ex && t.dataset.k === "exmemo") {
         ex.memo = t.value;
       }
+      this.draftSave();
     });
     root.addEventListener("change", (e) => {
       const t = e.target;
@@ -376,17 +534,19 @@ export const Workout = {
       if (card && t.dataset.k === "rir") {
         d.exercises[Number(card.dataset.ex)].rir = t.value;
       }
+      this.draftSave();
     });
 
     // 🎙️ 입력창 — 글자는 모듈 상태에 남겨 다시 그려도 유지, 엔터로 바로 채우기
     const qiIn = $("#qiInput");
-    qiIn?.addEventListener("input", () => { QI.text = qiIn.value; });
+    qiIn?.addEventListener("input", () => { QI.text = qiIn.value; this.draftSave(); });
     qiIn?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); qiPreview(); }
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); qiSummarize(); }
     });
     if (QI.listening) qiMicState(true);
     if (QI.items && (QI.items.length || QI.notes)) qiRenderPreview();
 
+    this.updateDraftUI();
     mountTimer(this);
   },
 
@@ -516,6 +676,7 @@ export const Workout = {
     try {
       const saved = await this.saveHandler(payload);
       d.id = saved.id;
+      this.draftClear();
       toast("수업 기록을 저장했습니다");
       location.hash = `#/m/${this.member.id}?tab=sessions`;
     } catch (err) {
@@ -529,6 +690,7 @@ export const Workout = {
     const id = this.draft.id;
     try {
       await this.deleteHandler(id);
+      this.draftClear();
       toast("수업 기록 삭제", { undo: async () => { await this.restoreHandler(this.draft); } });
       location.hash = `#/m/${this.member.id}?tab=sessions`;
     } catch (e) { toast(e.message); }
@@ -754,9 +916,168 @@ function qiSetsText(it) {
   return list.map((s, i) => `<span class="qi-dim">${i + 1}</span> ${s.time && s.w == null ? rt(s) : `${wtxt(s)}×${rt(s)}`}`).join(" · ");
 }
 
-function qiPreview() {
+/* ---------- AI로 수업 내용 정리 (pt-ai-assistant Edge Function) ---------- */
+function qiAiParts(parsed) {
+  const out = Array.isArray(parsed?.parts) ? parsed.parts.map((p) => String(p || "").trim()).filter(Boolean) : [];
+  return [...new Set(out)].slice(0, 6);
+}
+
+const QI_PART_KEYS = new Set(PARTS.map((p) => p.key));
+function qiPartName(v, name) {
+  const p = String(v || "").trim();
+  if (QI_PART_KEYS.has(p)) return p;
+  if (/유산소|유산/.test(p)) return "전신";
+  if (/팔$|팔 /.test(p)) return qpGuessPart(name) || "이두";
+  return qpGuessPart(name) || "하체";
+}
+
+function qiNum(v) {
+  if (v == null || v === "") return null;
+  const n = Number(String(v).replace(/[^0-9.\-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+// AI JSON { exercises:[{name, part, sets:[{weight, reps}], rir}], notes } → 미리보기 아이템
+function qiAiItems(parsed) {
+  const list = Array.isArray(parsed?.exercises) ? parsed.exercises : [];
+  return list.map((e) => {
+    const name = String(e?.name || "").trim();
+    if (!name) return null;
+    const raw = Array.isArray(e?.sets) ? e.sets : [];
+    let setList = raw.map((s) => ({
+      w: qiNum(s?.weight ?? s?.w),
+      r: qiNum(s?.reps ?? s?.r),
+      unit: /핀/.test(String(s?.unit || "")) ? "핀" : "kg",
+      time: null,
+      bodyweight: false
+    })).filter((s) => s.w != null || s.r != null);
+    if (!setList.length) setList = [{ w: null, r: null, unit: "kg", time: null, bodyweight: true }];
+    return {
+      name,
+      part: qiPartName(e?.part, name),
+      raw: "말로 정리한 종목",
+      matched: true,
+      rir: e?.rir,
+      setList
+    };
+  }).filter(Boolean);
+}
+
+/* {"reply":"..."} 안에 들어온 JSON 문자열을 꺼낸다(코드블록·설명이 붙어도) */
+function qiParseJson(text) {
+  let s = String(text || "").trim();
+  if (!s) return null;
+  s = s.replace(/^```(?:json)?/i, "").replace(/```\s*$/i, "").trim();
+  const i = s.indexOf("{");
+  const j = s.lastIndexOf("}");
+  if (i < 0 || j <= i) return null;
+  try { return JSON.parse(s.slice(i, j + 1)); } catch { return null; }
+}
+
+/* 회원·직전 수업 정보 — AI가 종목명·무게를 깔끔하게 맞추는 데 쓰는 최소 컨텍스트 */
+function qiContext(member, date) {
+  const last = Workout.lastSession(member);
+  const names = [...new Set([
+    ...(member?.routines || []).flatMap((r) => (r.exercises || []).map((e) => e.name)),
+    ...(member?.sessions || []).flatMap((s) => (s.exercises || []).map((e) => e.name))
+  ])].filter(Boolean).slice(0, 60);
+  return {
+    today: date || todayISO(),
+    member: {
+      name: member?.name || "",
+      goal: String(member?.goal || "").slice(0, 80),
+      rounds_done: member?.roundsDone ?? 0,
+      rounds_total: member?.roundsTotal ?? 0
+    },
+    last_session: last ? {
+      date: last.date,
+      rounds: last.rounds ?? null,
+      memo: String(last.memo || "").slice(0, 200),
+      exercises: (last.exercises || []).slice(0, 12).map((e) => ({
+        name: e.name, part: e.part,
+        sets: (e.sets || []).filter((s) => s.w || s.r).map((s) => `${s.w || "-"}kg×${s.r || "-"}`).join(" / ")
+      }))
+    } : null,
+    known_exercises: names
+  };
+}
+
+function qiSummarizePrompt(text, member) {
+  return `[수업 정리 요청]\n지금은 PT 수업이 끝난 직후다. 트레이너가 방금 말로 읊은 오늘 수업 내용을 앱의 수업 기록으로 정리해 줘.
+
+[정리할 구술]\n"${String(text).slice(0, 3000)}"
+
+[규칙]
+- 실제로 말한 종목만 넣는다. 말하지 않은 종목을 만들지 않는다.
+- 종목명은 [참고 데이터].known_exercises 또는 표준 헬스장 종목명으로 깔끔하게 쓴다.
+- 세트 수만 말하면 같은 무게·횟수 세트를 그 개수만큼 만든다. 무게는 kg 숫자(맨몸이면 null), 핀머신이면 unit 에 "핀".
+- 종목마다 part 는 가슴/등/어깨/하체/이두/삼두/코어/전신/유산소 중 하나.
+- notes 는 트레이너가 나중에 보기 좋은 "오늘 수업 정리" 메모다. 워밍업·드릴, 자세·정렬 피드백, 통증·컨디션 특이사항, 다음 수업 포인트를 "- " 불릿으로 2~5줄. 말하지 않은 내용은 추측해서 넣지 않는다.
+- 회원 이름: ${member?.name || "(없음)"}. 오늘 날짜: ${todayISO()}.
+
+[출력 형식]
+reply 필드 안에 아래 JSON 만 문자열로 넣어라(인사·설명·코드블록 없이, 줄바꿈은 \\n 이스케이프).
+{"parts":["하체"],"exercises":[{"name":"레그프레스","part":"하체","sets":[{"weight":40,"reps":10}],"rir":"2"}],"notes":"- 숏푯·코어 워밍업으로 시작\n- 왼쪽 골반 빠짐 교정"}`;
+}
+
+async function qiAiSummarize(member, text) {
+  if (!Cloud.configured) throw new Error("AI 연결 없음");
+  const pin = String(Pin.get() || "");
+  if (!pin) throw new Error("PIN 필요");
+  const res = await fetch(`${Cloud.url}/functions/v1/pt-ai-assistant`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: Cloud.key,
+      Authorization: `Bearer ${Cloud.key}`
+    },
+    body: JSON.stringify({
+      pin,
+      messages: [{ role: "user", text: qiSummarizePrompt(text, member) }],
+      context: qiContext(member, Workout.draft?.date)
+    }),
+    signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok !== true) throw new Error("AI 정리 실패");
+  const parsed = qiParseJson(data.reply);
+  if (!parsed) throw new Error("AI 응답 형식 오류");
+  return parsed;
+}
+
+/* AI 정리 → 실패하면 기존 quick-parse 로 폴백 */
+async function qiSummarize() {
   const text = String(QI.text || "").trim();
-  if (!text) return qiStatus("말하거나 입력해 주세요. 예) 레그프레스 40 10회 3셋, 무릎 통증 없이 진행");
+  if (!text) return qiStatus("수업 끝나고 오늘 한 것을 편하게 말해 주세요. 예) 랫풀다운 25키로 12개 3세트, 오른쪽 어깨 교정함");
+  if (QI.busy) return;
+  QI.busy = true;
+  const btn = document.querySelector('[data-act="qi-parse"]');
+  if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = "AI 정리 중…"; }
+  qiStatus("AI가 오늘 수업 내용을 정리하는 중… (5~10초)");
+  try {
+    const parsed = await qiAiSummarize(Workout.member, text);
+    const items = qiAiItems(parsed);
+    const notes = String(parsed?.notes || "").trim();
+    if (!items.length && !notes) throw new Error("AI 정리 결과 없음");
+    items.forEach((it) => qiResolve(it, Workout.draft?.date));
+    QI.items = items;
+    QI.notes = notes;
+    QI.parts = qiAiParts(parsed);
+    QI.ai = true;
+    qiStatus(items.length
+      ? `AI가 종목 ${items.length}개를 정리했어요. 확인하고 [이어 붙이기]를 눌러 주세요.`
+      : "AI가 메모만 정리했어요. [이어 붙이기]로 넣을 수 있습니다.");
+    qiRenderPreview();
+    Workout.draftSave();
+  } catch (err) {
+    qiLocalParse(text, String(err?.message || "AI 연결 실패"));
+  } finally {
+    QI.busy = false;
+    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.label || "AI로 수업 정리"; }
+  }
+}
+
+function qiLocalParse(text, reason) {
   let parsed;
   try {
     parsed = parseSession(text, qiCatalog(Workout.member));
@@ -766,12 +1087,15 @@ function qiPreview() {
   parsed.items.forEach((it) => qiResolve(it, Workout.draft?.date));
   QI.items = parsed.items;
   QI.notes = parsed.notes.join(", ");
+  QI.parts = [];
+  QI.ai = false;
   if (!QI.items.length && !QI.notes) {
     QI.items = null;
     qiRenderPreview();
-    return qiStatus("종목과 무게·횟수를 못 찾았어요. 예) \"레그프레스 40 10회 3셋\"");
+    return qiStatus(`${reason} · 종목과 무게·횟수를 못 찾았어요. 예) "레그프레스 40 10회 3셋"`);
   }
-  qiStatus(QI.items.length ? "" : "종목은 못 찾았고 메모 문장만 있어요. 메모만 넣을 수 있습니다.");
+  const prefix = reason ? `${reason} · 기존 방식으로 정리했어요. ` : "";
+  qiStatus(prefix + (QI.items.length ? "" : "종목은 못 찾았고 메모 문장만 있어요."));
   qiRenderPreview();
 }
 
@@ -788,7 +1112,11 @@ function qiRenderPreview() {
   const inDraft = new Set((Workout.draft?.exercises || []).map((e) => qpNorm(e.name)));
   const setCount = items.reduce((a, it) => a + (it.setList || []).length, 0);
   box.innerHTML = `
-    ${items.length ? `<div class="qi-pv-head">종목 <b>${items.length}</b>개 · 세트 <b>${setCount}</b>개</div>` : ""}
+    ${items.length || QI.parts?.length ? `<div class="qi-pv-head">
+      ${QI.ai ? `<span class="qi-ai-tag">AI 정리</span>` : ""}
+      ${QI.parts?.length ? `<span class="qi-parts">${esc(QI.parts.join("·"))}</span>` : ""}
+      ${items.length ? `종목 <b>${items.length}</b>개 · 세트 <b>${setCount}</b>개` : ""}
+    </div>` : ""}
     ${items.map((it, i) => {
       const dup = inDraft.has(qpNorm(it.name));
       return `<div class="qi-item">
@@ -804,8 +1132,8 @@ function qiRenderPreview() {
     </div>`;
     }).join("")}
     <div class="qi-note">
-      <label for="qiNotes">수업 메모로</label>
-      <textarea class="qi-notes" id="qiNotes" rows="2" placeholder="워밍업·통증·자세 코칭은 여기로">${esc(notes)}</textarea>
+      <label for="qiNotes">오늘 수업 정리 메모</label>
+      <textarea class="qi-notes" id="qiNotes" rows="3" placeholder="워밍업·통증·자세 코칭·다음 수업 포인트">${esc(notes)}</textarea>
     </div>
     <div class="qi-foot">
       <button class="qi-apply" type="button" data-act="qi-append">이어 붙이기</button>
@@ -814,7 +1142,7 @@ function qiRenderPreview() {
     </div>`;
   box.classList.add("open");
   const notesEl = qiEl("qiNotes");
-  notesEl?.addEventListener("input", () => { QI.notes = notesEl.value; });
+  notesEl?.addEventListener("input", () => { QI.notes = notesEl.value; Workout.draftSave(); });
   setTimeout(() => {
     const btn = box.querySelector(".qi-apply");
     const r = btn?.getBoundingClientRect?.();
@@ -835,6 +1163,8 @@ function qiDrop(i) {
 function qiCancelPreview() {
   QI.items = null;
   QI.notes = "";
+  QI.parts = [];
+  QI.ai = false;
   const box = qiEl("qiPreview");
   if (box) { box.classList.remove("open"); box.innerHTML = ""; }
   qiStatus("");
@@ -846,6 +1176,7 @@ function qiClear() {
   if (input) input.value = "";
   qiCancelPreview();
   qiStopRec();
+  Workout.draftSave();
 }
 
 async function qiApply(mode) {
@@ -985,7 +1316,7 @@ function qiMic() {
     QI.listening = false;
     qiMicState(false);
     const v = (input.value || "").trim();
-    if (v && got) { qiStatus(""); qiPreview(); }
+    if (v && got) { qiStatus("음성 인식 완료 · AI가 수업 내용을 정리합니다"); qiSummarize(); }
     else if (!v) qiStatus("아무 말도 안 들렸어요. 🎙️를 다시 눌러 주세요.");
   };
 

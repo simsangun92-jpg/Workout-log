@@ -1,13 +1,13 @@
 /* app.js — 부트·라우터·회원 목록·오늘 현황·설정 */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText } from "./util.js";
 import { Store, Pin, Cloud } from "./store.js";
-import { Workout } from "./workout.js?v=149";
+import { Workout } from "./workout.js?v=150";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
 import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=157";
 import { renderAI, mountAI } from "./ai.js?v=156";
 import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=146";
 
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 let gateUnlocked = false;
 let syncStop = null;
 let lastZone = "today"; // 홈 마지막 구역 (회원 상세에서 돌아올 때 그 구역으로)
@@ -637,7 +637,8 @@ function renderSessionView(member, r) {
   if (r.sid && r.sid !== "new" && !existing) { toast("수업 기록을 찾을 수 없습니다"); return go(`#/m/${member.id}?tab=sessions`); }
   const draft = Workout.start(member, existing);
   const routineId = r.query?.get("routine");
-  if (!existing && routineId) {
+  // 초안을 불러온 경우에는 루틴 쿼리로 덮어쓰지 않는다
+  if (!existing && routineId && !Workout.restored) {
     const rt = (member.routines || []).find((x) => x.id === routineId);
     if (rt) {
       draft.exercises = (rt.exercises || []).map((e) => Workout.emptyExercise({
@@ -663,6 +664,7 @@ function renderSessionView(member, r) {
   const rerender = () => {
     const y = window.scrollY;
     const fresh = Store.get(member.id) || member;
+    Workout.draftSave(); // 종목·세트 구조가 바뀌는 동작도 즉시 임시저장
     renderInto(Workout.render(fresh));
     Workout.mount(fresh, rerender);
     window.scrollTo(0, y);
