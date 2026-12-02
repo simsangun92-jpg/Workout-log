@@ -1621,6 +1621,10 @@ function quickPreview() {
   const input = qpEl("qiInput");
   const box = qpEl("qiPreview");
   if (!input || !box) return;
+  if (typeof quickParse !== "function") {
+    qpSetStatus("파서를 못 불러왔어요. 새로고침(↻) 한 번 해 주세요.");
+    return;
+  }
   const text = (input.value || "").trim();
   if (!text) {
     qpSetStatus("말하거나 입력해 주세요. 예) 벤치 80 10회 4셋");
@@ -1786,7 +1790,7 @@ function quickEditSave() {
     item.setsSpecified = true;
     item.fromPrev = false;
   }
-  const hit = qpMatch(item.name, qpCatalog());
+  const hit = (typeof qpMatch === "function") ? qpMatch(item.name, qpCatalog()) : null;
   item.exId = hit ? hit.id : null;
   item.exName = hit ? hit.name : item.name;
   item.isNew = !hit || !hit.id;
