@@ -215,7 +215,7 @@ export function weightAiHtml(member, log, isLatest) {
   const k = keyOf(member.id, log.date);
   const saved = cacheGet(member.id, log.date);
   const busy = LOADING.has(k);
-  const btn = `<button class="btn ${isLatest ? "primary" : "soft"} sm wai-btn" data-act="wai-open" data-date="${esc(log.date)}">${isLatest ? "🤖 체중·식단 AI 피드백" : "🤖 식단 AI"}</button>`;
+  const btn = `<button class="btn ${isLatest ? "primary" : "soft"} sm wai-btn" data-act="wai-open" data-date="${esc(log.date)}">🤖 체중·식단 AI 피드백</button>`;
   const head = `<div class="wai-bar">
       ${btn}
       <span class="tiny dim">${esc(fmtDate(pair.prev.date))} ${fmt1(pair.prev.weight)}kg → ${fmt1(pair.base.weight)}kg</span>
