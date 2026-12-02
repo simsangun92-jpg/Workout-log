@@ -8,7 +8,7 @@ import { Store, Cloud, Pin } from "./store.js";
 import { Workout } from "./workout.js";
 import { topBar } from "./ui.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
-import { WEIGHT_CHIP, isWeightChip, weightDietContext, weightDietPrompt, prettyWeightReply } from "./weight-ai.js?v=155";
+import { WEIGHT_CHIP, isWeightChip, weightDietContext, latestWeightDate, cacheGet as weightCacheGet, askWeightFeedback } from "./weight-ai.js?v=156";
 
 /* 대화 저장 키 — 전체 AI 탭과 회원별 AI 탭을 분리한다 */
 const SS_GLOBAL = "ptlog_ai_chat_global";
@@ -303,37 +303,45 @@ export function mountAI(selId, rerender, opts = {}) {
     paint();
     try {
       if (!Cloud.configured) throw new Error("클라우드 연결이 없습니다. 설정에서 Supabase를 연결해 주세요.");
-      const context = buildContext(member);
-      let msgs = chat.messages.map((m) => ({ role: m.role, text: m.text }));
-      let images = [];
       if (wantWeight) {
-        context.weight_diet = weightDietContext(member);
-        images = context.weight_diet?.diet_photo_urls || [];
-        const prompt = weightDietPrompt(member);
-        if (prompt) msgs = [...msgs.slice(0, -1), { role: "user", text: prompt }];
+        // 몸 기록 탭의 🤖 체중·식단 AI 피드백과 같은 분석·저장 결과를 쓴다(같은 질문에 두 가지 답이 생기지 않게).
+        const date = latestWeightDate(member);
+        let card = date ? weightCacheGet(member.id, date) : null;
+        if (!card && date) {
+          await askWeightFeedback(member, date, "", null);
+          card = weightCacheGet(member.id, date);
+        }
+        chat.messages.push({
+          role: "assistant",
+          text: card?.text || "체중·식단 비교 기록이 부족해 분석하지 못했습니다.",
+          model: card?.model || "",
+          error: !card,
+        });
+      } else {
+        const context = buildContext(member);
+        const msgs = chat.messages.map((m) => ({ role: m.role, text: m.text }));
+        const res = await fetch(`${Cloud.url}/functions/v1/pt-ai-assistant`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: Cloud.key,
+            Authorization: `Bearer ${Cloud.key}`,
+          },
+          body: JSON.stringify({
+            pin: Pin.get(),
+            messages: msgs,
+            context,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok !== true) throw new Error(errorText(data, res.status));
+        chat.messages.push({
+          role: "assistant",
+          text: data.reply || "(빈 응답)",
+          actions: Array.isArray(data.actions) ? data.actions : [],
+          model: data.model || "",
+        });
       }
-      const res = await fetch(`${Cloud.url}/functions/v1/pt-ai-assistant`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: Cloud.key,
-          Authorization: `Bearer ${Cloud.key}`,
-        },
-        body: JSON.stringify({
-          pin: Pin.get(),
-          messages: msgs,
-          context,
-          images,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.ok !== true) throw new Error(errorText(data, res.status));
-      chat.messages.push({
-        role: "assistant",
-        text: wantWeight ? prettyWeightReply(data.reply || "(빈 응답)") : (data.reply || "(빈 응답)"),
-        actions: Array.isArray(data.actions) ? data.actions : [],
-        model: data.model || "",
-      });
     } catch (e) {
       chat.messages.push({ role: "assistant", text: e.message || "요청에 실패했습니다", error: true });
     }

@@ -1,12 +1,13 @@
 /* member.js — 회원 상세(요약·몸기록·수업·수업 흐름·루틴) / 몸 기록 입력 / 회원 공유 화면 */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, pickPhotoSource, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode } from "./util.js";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode } from "./util.js";
+import { photoList, pickPhotoSource } from "./photo.js?v=156";
 import { Store, Pin, Cloud } from "./store.js";
 import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
 import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=155";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=155";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=156";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=156";
 import { renewalInfo, renewalLabel } from "./renewal.js?v=146";
 import { openShareCard } from "./sharecard.js?v=146";
 
@@ -34,11 +35,6 @@ function firstLast(member, key) {
 function latestLog(member) {
   const logs = (member.bodyLogs || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   return logs.length ? logs[logs.length - 1] : null;
-}
-function photoList(log, kind) {
-  const p = log?.photos?.[kind];
-  if (!p) return [];
-  return Array.isArray(p) ? p.filter(Boolean) : [p];
 }
 function firstPhoto(logs, kind) {
   for (const l of logs) { const p = photoList(l, kind); if (p.length) return { url: p[0], date: l.date }; }

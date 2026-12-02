@@ -5,7 +5,8 @@
  *    「📋 카톡 복사」·「💾 몸 기록에 저장」을 제공한다.
  *  · 전날 식단 사진이 있으면 URL 을 images 로 함께 보낸다(Edge Function 이 사진을 읽는 경우).
  */
-import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressImage, pickPhotoSource, todayISO } from "./util.js";
+import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressImage, todayISO } from "./util.js";
+import { photoList, pickPhotoSource } from "./photo.js?v=156";
 import { Store, Cloud, Pin } from "./store.js";
 
 export const WEIGHT_CHIP = "전날 식단·오늘 체중 비교 피드백";
@@ -42,12 +43,6 @@ export function isWeightLoading(memberId, date) {
 }
 
 /* ---------------- 비교 데이터 ---------------- */
-export function photoList(log, kind) {
-  const p = log?.photos?.[kind];
-  if (!p) return [];
-  return Array.isArray(p) ? p.filter(Boolean) : [p];
-}
-
 /** 날짜 오름차순, 체중이 있는 기록만 */
 function weightLogs(member) {
   return (member?.bodyLogs || [])
@@ -93,7 +88,7 @@ function deltas(base, prev) {
 
 /** Edge Function context 에 넣을 weight_diet 블록 */
 export function weightDietContext(member, date, foodNote = "", opts = {}) {
-  const pair = date ? comparePair(member, date) : comparePair(member, latestDate(member));
+  const pair = date ? comparePair(member, date) : comparePair(member, latestWeightDate(member));
   if (!pair) return null;
   const { base, prev, days } = pair;
   const logs = weightLogs(member);
@@ -151,7 +146,7 @@ export function weightDietContext(member, date, foodNote = "", opts = {}) {
   };
 }
 
-function latestDate(member) {
+export function latestWeightDate(member) {
   const logs = weightLogs(member);
   return logs.length ? logs[logs.length - 1].date : null;
 }
