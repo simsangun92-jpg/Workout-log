@@ -1,7 +1,7 @@
 // 네트워크 우선(network-first): 항상 최신 파일을 먼저 받고,
 // 오프라인일 때만 캐시로 대신 응답한다. 그래서 program.json 수정이 바로 반영된다.
-const CACHE = "workout-cache-v8";
-const CORE = ["./", "./index.html", "./quick-parse.js", "./quick-parse.js?v=20261202a", "./program.json", "./manifest.json", "./icon-192.png"];
+const CACHE = "workout-cache-v9";
+const CORE = ["./", "./index.html", "./quick-parse.js", "./quick-parse.js?v=20261202b", "./program.json", "./manifest.json", "./icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

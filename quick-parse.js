@@ -59,7 +59,8 @@ const QP_DICT = [
 const QP_SINO = { 영: 0, 공: 0, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9, 십: 10, 백: 100, 천: 1000 };
 const QP_NATIVE = {
   하나: 1, 한: 1, 둘: 2, 두: 2, 셋: 3, 세: 3, 넷: 4, 네: 4, 다섯: 5,
-  여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스물: 20, 스무: 20, 서른: 30
+  여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스물: 20, 스무: 20, 서른: 30,
+  마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90
 };
 // 단위 — 한글 단위 뒤에는 '\b'가 안 먹으므로(한글은 낱말 문자로 안 쳐준다) 뒤 글자 검사로 막는다
 const QP_UNITS_KR = "킬로그램|킬로그람|킬로|키로|회|개|셋|세트|핀|번";
@@ -105,7 +106,14 @@ function qpRepNumeral(text) {
     const n = qpWordToNum(word);
     return n == null ? m : String(n) + " ";
   });
-  // 2) 단독으로 쓰인 두 글자 이상 수사 ("팔십", "백이십") — 앞뒤가 한글이면 건드리지 않는다
+  // 2) 단독으로 쓰인 열단위 토박이 수사 ("예순 12회") — 앞뒤가 한글이면 건드리지 않는다
+  s = s.replace(/(마흔|예순|일흔|여든|아흔|서른|스물|스무|쉰)/g, (m, word, off, whole) => {
+    const prev = off > 0 ? whole[off - 1] : "";
+    const next = whole[off + m.length] || "";
+    if (/[가-힣]/.test(prev) || /[가-힣]/.test(next)) return m;
+    return String(QP_NATIVE[word]);
+  });
+  // 3) 단독으로 쓰인 두 글자 이상 한자 수사 ("팔십", "백이십") — 앞뒤가 한글이면 건드리지 않는다
   s = s.replace(/[영공일이삼사오육칠팔구십백천]{2,6}/g, (m, off, whole) => {
     const prev = off > 0 ? whole[off - 1] : "";
     const next = whole[off + m.length] || "";
@@ -124,7 +132,7 @@ function qpNorm(s) {
 }
 
 // 조사·군더더기 떼기 — 이름 후보를 여러 개 만들어 매칭에 쓴다
-const QP_FILLER = /^(오늘|오늘은|그리고|그다음|또|이제|자|음|어|로|으로|으로는|로는|씩|정도|쯤|약|약간|좀|그냥|무게|중량|완료|했어|했음|했습니다|기록|운동|자세|해줘|해봤어|끝|개|회|세트|셋)$/;
+const QP_FILLER = /^(오늘|오늘은|그리고|그다음|또|이제|자|음|어|로|으로|으로는|로는|씩|정도|쯤|약|약간|좀|그냥|무게|중량|완료|했어|했음|했습니다|기록|운동|자세|해줘|해봤어|끝|개|회|세트|셋|세트당|세트씩|매세트|한세트|전부|모두)$/;
 function qpNameCands(raw) {
   const toks = String(raw == null ? "" : raw).replace(/[,，]/g, " ").replace(/\s+/g, " ").trim().split(" ");
   const base = toks.filter(tk => tk && !QP_FILLER.test(tk))
