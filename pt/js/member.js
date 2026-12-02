@@ -7,6 +7,7 @@ import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
 import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
+import { openShareCard } from "./sharecard.js";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
@@ -77,6 +78,7 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
       <div class="btn-row mt10">
         <button class="btn sm soft" data-go="#/m/${m.id}/body/new">＋ 몸 기록</button>
         <button class="btn sm primary" data-go="#/m/${m.id}/session/new">▶ 수업 시작</button>
+        <button class="btn sm" data-act="share-card">📸 홍보 카드</button>
       </div>
     </div>
 
@@ -373,6 +375,7 @@ export function mountMemberDetail(member, tab, rerender) {
     if (!b) return;
     const act = b.dataset.act;
     if (act === "share") return shareSheet(m);
+    if (act === "share-card") return openShareCard(m);
     if (act === "copy-link") {
       const ok = await copyText(shareUrl(m));
       return toast(ok ? "회원 공유 링크를 복사했습니다" : "복사 실패");
