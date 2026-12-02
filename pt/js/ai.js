@@ -7,8 +7,12 @@ import { esc, toast, todayISO, fmtDate, fmtNum, fmt1 } from "./util.js";
 import { Store, Cloud, Pin } from "./store.js";
 import { Workout } from "./workout.js";
 import { topBar } from "./ui.js";
+import { renewalInfo, renewalLabel } from "./renewal.js";
 
-const SS = "ptlog_ai_chat_v1";
+/* 대화 저장 키 — 전체 AI 탭과 회원별 AI 탭을 분리한다 */
+const SS_GLOBAL = "ptlog_ai_chat_global";
+const SS_LEGACY = "ptlog_ai_chat_v1"; // v1.3 이전 전체 탭 키(이어받기용)
+const ssMember = (id) => `ptlog_ai_chat_member_${id}`;
 const KEEP = 40;
 
 const CHIPS = [
@@ -18,17 +22,28 @@ const CHIPS = [
   "재등록 임박 회원 정리해줘",
 ];
 
-function loadChat() {
+/* 회원 상세 안 🤖 AI 탭 전용 — 그 회원 중심 질문 */
+const MEMBER_CHIPS = [
+  "다음 루틴 추천해줘",
+  "체중·인바디 변화 요약해줘",
+  "최근 수업·볼륨 정리해줘",
+  "특이사항으로 남길 점 제안해줘",
+];
+
+const RENEWAL_POLICY = "재등록 임박 = 총 회차(rounds_total)의 잔여가 30% 이하(remain/total ≤ 0.30). 10회권 3회·30회권 9회·50회권 15회·100회권 30회 이하. 잔여 0(완료)도 재등록 대상이며 '완료'로 구분. rounds_total이 0이면 제외.";
+
+function loadChat(key) {
   try {
-    const raw = sessionStorage.getItem(SS);
+    let raw = sessionStorage.getItem(key);
+    if (!raw && key === SS_GLOBAL) raw = sessionStorage.getItem(SS_LEGACY);
     const j = raw ? JSON.parse(raw) : null;
     if (j && Array.isArray(j.messages)) return j;
   } catch { /* ignore */ }
   return { messages: [] };
 }
-function saveChat(chat) {
+function saveChat(key, chat) {
   if (chat.messages.length > KEEP) chat.messages = chat.messages.slice(-KEEP);
-  try { sessionStorage.setItem(SS, JSON.stringify(chat)); } catch { /* ignore */ }
+  try { sessionStorage.setItem(key, JSON.stringify(chat)); } catch { /* ignore */ }
 }
 const clip = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
 
@@ -46,12 +61,14 @@ function memberBrief(m) {
   const sessions = [...(m.sessions || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const lastS = sessions[sessions.length - 1];
   const total = Number(m.roundsTotal) || 0, done = Number(m.roundsDone) || 0;
+  const rn = renewalInfo(m);
   return {
     name: m.name,
     tag: m.tag || "",
     goal: clip(m.goal, 60),
     rounds: total ? `${done}/${total}` : `${done}`,
     remain: total ? total - done : null,
+    renewal: rn.total ? { due: rn.due, label: renewalLabel(rn), remain: rn.remain, remain_pct: rn.remainPct, expired: rn.expired } : null,
     shared_with: Store.sharedPartners(m).map((p) => p.name),
     last_session: lastS ? { date: lastS.date, focus: Workout.focus(lastS.exercises), rounds: lastS.rounds ?? null } : null,
     weight: last ? {
@@ -74,6 +91,12 @@ function memberDetail(m) {
     note: clip(m.note, 200),
     rounds_done: Number(m.roundsDone) || 0,
     rounds_total: Number(m.roundsTotal) || 0,
+    renewal: renewalInfo(m).total ? {
+      due: renewalInfo(m).due, label: renewalLabel(renewalInfo(m)),
+      remain: renewalInfo(m).remain, remain_pct: renewalInfo(m).remainPct, expired: renewalInfo(m).expired,
+    } : null,
+    shared_with: Store.sharedPartners(m).map((p) => p.name),
+    notes: Store.notes().filter((n) => n.memberId === m.id).slice(-8).map((n) => ({ date: n.date, content: n.content, done: !!n.done })),
     body_logs: logs.slice(-14).map((l) => ({
       date: l.date,
       weight: l.weight, smm: l.smm, fat_pct: l.fatPct, fat_kg: l.fatKg, bmi: l.bmi,
@@ -127,6 +150,16 @@ export function buildContext(member) {
     today,
     weekday: ["일", "월", "화", "수", "목", "금", "토"][new Date(today + "T00:00:00").getDay()],
     trainer: Store.db?.trainer || {},
+    renewal_policy: RENEWAL_POLICY,
+    focus_member: member?.name || null,
+    renewal_due_count: Store.members().filter((m) => renewalInfo(m).due).length,
+    renewal_due_members: Store.members().filter((m) => renewalInfo(m).due).map((m) => {
+      const i = renewalInfo(m);
+      return {
+        name: m.name, tag: m.tag || "", rounds: `${i.done}/${i.total}`,
+        label: renewalLabel(i), shared_with: Store.sharedPartners(m).map((p) => p.name),
+      };
+    }),
     today_schedule: scheduleAt(today),
     upcoming_schedule: upcoming.slice(0, 30),
     notes,
@@ -136,7 +169,7 @@ export function buildContext(member) {
 }
 
 /* ---------------- 화면 ---------------- */
-function bubble(m) {
+function bubble(m, locked) {
   const me = m.role === "user";
   const text = esc(m.text || "").replace(/\n/g, "<br>");
   const acts = (m.actions || []).map((a, i) => {
@@ -153,15 +186,15 @@ function bubble(m) {
   </div>`;
 }
 
-function messagesHtml(chat, typing) {
+function messagesHtml(chat, typing, locked) {
   if (!chat.messages.length && !typing) {
     return `<div class="ai-empty">
       <div class="ai-empty-em">🤖</div>
-      <div class="ai-empty-t">무엇이든 물어보세요</div>
-      <div class="ai-empty-d">오늘 수업·특이사항·회원 기록을 함께 읽고 답합니다.<br>아래 빠른 질문을 눌러도 됩니다.</div>
+      <div class="ai-empty-t">${locked ? `${esc(locked.name)} 회원 전용 AI` : "무엇이든 물어보세요"}</div>
+      <div class="ai-empty-d">${locked ? "이 회원의 몸 기록·수업·루틴·특이사항을 함께 읽고 답합니다." : "오늘 수업·특이사항·회원 기록을 함께 읽고 답합니다."}<br>아래 빠른 질문을 눌러도 됩니다.</div>
     </div>`;
   }
-  return chat.messages.map(bubble).join("") +
+  return chat.messages.map((m) => bubble(m, locked)).join("") +
     (typing ? `<div class="ai-msg ai"><div class="ai-ava">🤖</div><div class="ai-col"><div class="ai-bubble typing"><i></i><i></i><i></i></div></div></div>` : "");
 }
 
@@ -175,13 +208,26 @@ function errorText(data, status) {
   return `요청 실패${status ? ` (${status})` : ""}: ${data?.detail || data?.error || "알 수 없는 오류"}`;
 }
 
-export function renderAI(selId) {
-  const chat = loadChat();
+export function renderAI(selId, opts = {}) {
+  const locked = opts.member || null;
+  const embed = !!opts.embed || !!locked;
+  const chat = loadChat(locked ? ssMember(locked.id) : SS_GLOBAL);
   const members = Store.members();
   const sel = selId ? Store.get(selId) : null;
-  return `${topBar({ title: "🤖 AI 비서", sub: "Gemini · 수업 보조" })}
-  <div class="page ai-page">
+  const chips = locked ? MEMBER_CHIPS : CHIPS;
+  const rn = locked ? renewalInfo(locked) : null;
+  const partners = locked ? Store.sharedPartners(locked) : [];
+  const top = embed ? "" : topBar({ title: "🤖 AI 비서", sub: "Gemini · 수업 보조" });
+  return `${top}
+  <div class="${embed ? "ai-page ai-embed" : "page ai-page"}">
     <div class="ai-context">
+      ${locked ? `
+      <div class="ai-ctx-row">
+        <span class="ai-ctx-ic">👤</span>
+        <span class="grow"><b style="color:var(--text2)">${esc(locked.name)}</b> 회원 · ${Number(locked.roundsDone) || 0}/${Number(locked.roundsTotal) || 0}회${rn && rn.due ? ` · <span class="bad" style="font-weight:800">🔔 ${renewalLabel(rn)}</span>` : ""}${locked.tag ? ` · ${esc(locked.tag)}` : ""}</span>
+      </div>
+      ${partners.length ? `<div class="ai-ctx-row"><span class="ai-ctx-ic">🔗</span><span class="grow">${esc(partners.map((p) => p.name).join("·"))} 님과 회차 공유 중</span></div>` : ""}
+      <div class="ai-ctx-row"><span class="ai-ctx-ic">📎</span><span class="grow">이 회원의 몸·수업·루틴·특이사항을 함께 읽습니다</span></div>` : `
       <div class="ai-ctx-row">
         <span class="ai-ctx-ic">📎</span>
         <span class="grow">오늘 수업 ${Store.scheduleItems(todayISO()).length}건 · 특이사항 ${Store.notes().filter((n) => n.date === todayISO()).length}건 · 회원 ${members.length}명</span>
@@ -192,21 +238,23 @@ export function renderAI(selId) {
           <option value="">회원 선택 안 함</option>
           ${members.map((m) => `<option value="${esc(m.id)}"${sel && sel.id === m.id ? " selected" : ""}>${esc(m.name)}${m.tag ? ` · ${esc(m.tag)}` : ""}</option>`).join("")}
         </select>
-      </div>
+      </div>`}
     </div>
     <div class="ai-chips" id="aiChips">
-      ${CHIPS.map((c) => `<button class="ai-chip" data-chip="${esc(c)}">${esc(c)}</button>`).join("")}
+      ${chips.map((c) => `<button class="ai-chip" data-chip="${esc(c)}">${esc(c)}</button>`).join("")}
     </div>
-    <div class="ai-msgs" id="aiMsgs">${messagesHtml(chat, false)}</div>
+    <div class="ai-msgs" id="aiMsgs">${messagesHtml(chat, false, locked)}</div>
     <div class="ai-compose">
-      <textarea id="aiInput" rows="1" placeholder="예) 오늘 남은 수업이랑 특이사항 정리해줘" autocomplete="off"></textarea>
+      <textarea id="aiInput" rows="1" placeholder="${locked ? "예) 다음 루틴 추천해줘" : "예) 오늘 남은 수업이랑 특이사항 정리해줘"}" autocomplete="off"></textarea>
       <button class="ai-send" id="aiSend" aria-label="보내기">↑</button>
     </div>
-    <div class="ai-foot">무료 Gemini API로 답합니다. 회원 기록 일부가 Google로 전송됩니다.</div>
+    <div class="ai-foot">무료 Gemini API로 답합니다. ${locked ? "이 회원의" : "회원"} 기록 일부가 Google로 전송됩니다.</div>
   </div>`;
 }
 
-export function mountAI(selId, rerender) {
+export function mountAI(selId, rerender, opts = {}) {
+  const locked = opts.member || null;
+  const key = locked ? ssMember(locked.id) : SS_GLOBAL;
   const msgsEl = document.getElementById("aiMsgs");
   const input = document.getElementById("aiInput");
   const sendBtn = document.getElementById("aiSend");
@@ -218,8 +266,8 @@ export function mountAI(selId, rerender) {
     if (m) m.scrollTop = m.scrollHeight;
   };
   const paint = () => {
-    const chat = loadChat();
-    if (msgsEl) msgsEl.innerHTML = messagesHtml(chat, typing);
+    const chat = loadChat(key);
+    if (msgsEl) msgsEl.innerHTML = messagesHtml(chat, typing, locked);
     scrollBottom();
     bind();
   };
@@ -233,13 +281,13 @@ export function mountAI(selId, rerender) {
   async function send(text) {
     const t = String(text || "").trim();
     if (!t || typing) return;
-    const chat = loadChat();
+    const chat = loadChat(key);
     chat.messages.push({ role: "user", text: t });
-    saveChat(chat);
+    saveChat(key, chat);
     if (input) { input.value = ""; input.style.height = "auto"; }
     typing = true;
     paint();
-    const member = selEl?.value ? Store.get(selEl.value) : null;
+    const member = locked ? (Store.get(locked.id) || locked) : (selEl?.value ? Store.get(selEl.value) : null);
     try {
       if (!Cloud.configured) throw new Error("클라우드 연결이 없습니다. 설정에서 Supabase를 연결해 주세요.");
       const res = await fetch(`${Cloud.url}/functions/v1/pt-ai-assistant`, {
@@ -266,7 +314,7 @@ export function mountAI(selId, rerender) {
       chat.messages.push({ role: "assistant", text: e.message || "요청에 실패했습니다", error: true });
     }
     typing = false;
-    saveChat(chat);
+    saveChat(key, chat);
     paint();
     if (sendBtn) sendBtn.disabled = false;
     if (input) input.disabled = false;
@@ -280,7 +328,7 @@ export function mountAI(selId, rerender) {
         let a = {};
         try { a = JSON.parse(decodeURIComponent(btn.dataset.aiNote || "%7B%7D")); } catch { return; }
         if (!a.content) return;
-        const m = a.member_name ? Store.members().find((x) => x.name === a.member_name) : null;
+        const m = a.member_name ? Store.members().find((x) => x.name === a.member_name) : locked;
         btn.disabled = true;
         try {
           await Store.addNote({
@@ -335,4 +383,6 @@ export function mountAI(selId, rerender) {
   scrollBottom();
 }
 
-export function clearChat() { try { sessionStorage.removeItem(SS); } catch { /* ignore */ } }
+export function clearChat(memberId) {
+  try { sessionStorage.removeItem(memberId ? ssMember(memberId) : SS_GLOBAL); } catch { /* ignore */ }
+}

@@ -5,6 +5,8 @@ import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
 import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js";
+import { renewalInfo, renewalLabel } from "./renewal.js";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
@@ -52,10 +54,11 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
   const m = member;
   document.title = `${m.name} · PT Member Log`;
   const tabs = [
-    ["summary", "요약"], ["body", "몸 기록"], ["sessions", "수업"], ["flow", "수업 흐름"], ["routines", "루틴"]
+    ["summary", "요약"], ["body", "몸 기록"], ["sessions", "수업"], ["flow", "흐름"], ["routines", "루틴"], ["ai", "🤖 AI"]
   ];
   const share = shareUrl(m);
   const partners = Store.sharedPartners(m);
+  const rn = renewalInfo(m);
   return `${topBar({
     title: m.name, sub: `${m.roundsDone || 0}/${m.roundsTotal || 30}회 · ${m.tag || "PT"}`,
     back: "#/",
@@ -66,6 +69,7 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
       ${memberHeadline(m)}
       <div class="row mt10" style="gap:6px;flex-wrap:wrap">
         ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))} 님과 회차 공유</span>` : ""}
+        ${rn.due ? `<span class="tag danger">🔔 ${renewalLabel(rn)}</span>` : ""}
         ${latestLog(m) ? `<span class="tag">최근 체중 ${fmt1(val(latestLog(m), "weight"))}kg</span>` : ""}
         ${firstLast(m, "weight").delta !== null ? `<span class="tag ${firstLast(m, "weight").delta < 0 ? "blue" : "ok"}">첫날 대비 ${fmtDelta(firstLast(m, "weight").delta, 1, "kg")}</span>` : ""}
         ${(m.sessions || []).length ? `<span class="tag">수업 ${(m.sessions || []).length}회</span>` : ""}
@@ -76,27 +80,28 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
       </div>
     </div>
 
-    <div class="seg mt10" style="display:grid;grid-template-columns:repeat(5,1fr)">
+    <div class="seg six mt10" style="display:grid;grid-template-columns:repeat(6,1fr)">
       ${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "active" : ""}">${l}</button>`).join("")}
     </div>
 
     <div id="tab-body">
-      ${memberNotesCard(m)}
+      ${tab === "ai" ? "" : memberNotesCard(m)}
       ${tab === "summary" ? summaryTab(m) : ""}
       ${tab === "body" ? bodyTab(m) : ""}
       ${tab === "sessions" ? sessionsTab(m) : ""}
       ${tab === "flow" ? flowTab(m, opts.flowExercise) : ""}
       ${tab === "routines" ? routinesTab(m) : ""}
+      ${tab === "ai" ? `<div id="memberAI">${renderMemberAI(m.id, { member: m, embed: true })}</div>` : ""}
     </div>
 
-    <div class="notice mt14" style="margin-bottom:18px">
+    ${tab === "ai" ? "" : `<div class="notice mt14" style="margin-bottom:18px">
       <span class="ic">🔗</span>
       <div style="min-width:0">
         <b style="color:var(--text2)">회원 공유 링크</b><br>
         <span class="tiny" style="word-break:break-all">${esc(share)}</span>
         <div class="mt6"><button class="btn sm" data-act="copy-link">링크 복사</button></div>
       </div>
-    </div>
+    </div>`}
   </div>
   <nav class="bottom"><div class="nav-inner" style="grid-template-columns:1fr 1fr">
     <button class="nav-item" data-go="#/"><span class="ic">👥</span>회원</button>
@@ -346,6 +351,7 @@ function routinesTab(m) {
    ========================================================= */
 export function mountMemberDetail(member, tab, rerender) {
   const m = member;
+  if (tab === "ai") mountMemberAI(m.id, rerender, { member: m });
   $$("[data-tab]").forEach((b) => b.addEventListener("click", () => {
     location.hash = `#/m/${m.id}?tab=${b.dataset.tab}`;
   }));

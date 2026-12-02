@@ -5,10 +5,13 @@ import { Workout } from "./workout.js";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
 import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js";
 import { renderAI, mountAI } from "./ai.js";
+import { renewalInfo, renewalLabel, renewalList } from "./renewal.js";
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 let gateUnlocked = false;
 let syncStop = null;
+let listFilter = "all"; // all | due
+let listQuery = "";
 
 /* ---------------- router ---------------- */
 function parse() {
@@ -140,6 +143,7 @@ function showGate(isCloud) {
 function renderList() {
   const members = Store.members();
   const all = Store.allMembers();
+  const due = renewalList(members);
   const totalSessions = all.reduce((a, m) => a + (m.sessions || []).length, 0);
   document.title = "PT Member Log";
   renderInto(`${topBar({
@@ -153,29 +157,62 @@ function renderList() {
     ${Store.mode === "cloud" && all.length === 0 ? `<div class="notice warn mb10"><span class="ic">📥</span><div>클라우드가 비어 있습니다. 설정 → <b>시트 회원 6명·기록 클라우드에 넣기</b>로 채우거나, 백업 JSON을 불러온 뒤 올려 주세요.</div></div>` : ""}
     ${Store.mode === "cloud" ? notesSection() : ""}
     ${Store.mode === "cloud" ? scheduleSection() : ""}
-    <div class="searchbar"><span>🔍</span><input id="q" placeholder="회원 이름 검색" autocomplete="off"></div>
-    <div id="list">
-      ${members.length ? members.map(memberCard).join("") : emptyState({ em: "👥", title: "회원이 없습니다", desc: "회원을 추가해 주세요", action: `<button class="btn sm primary" data-act="add-member">회원 추가</button>` })}
+    <div class="searchbar"><span>🔍</span><input id="q" value="${esc(listQuery)}" placeholder="회원 이름 검색" autocomplete="off"></div>
+    <div class="filter-bar">
+      <button class="filter-chip${listFilter === "all" ? " on" : ""}" data-list-filter="all">전체 <b>${members.length}</b></button>
+      <button class="filter-chip due${listFilter === "due" ? " on" : ""}" data-list-filter="due">🔔 재등록 임박 <b>${due.length}</b></button>
     </div>
+    ${listFilter === "due" ? `<div class="renewal-hint"><span>잔여 30% 이하 · 급한 순</span><span>${due.length}명</span></div>` : ""}
+    <div id="list"></div>
     <div class="section-title">요약</div>
     <div class="card">
       <div class="kv"><span class="k">전체 회원</span><span class="v">${all.length}명</span></div>
       <div class="kv"><span class="k">이번 주 수업</span><span class="v">${weekSessions(all)}회</span></div>
       <div class="kv"><span class="k">누적 수업 기록</span><span class="v">${totalSessions}회</span></div>
-      <div class="kv"><span class="k">재등록 임박</span><span class="v">${all.filter((m) => Number(m.roundsTotal) - Number(m.roundsDone) <= 3).length}명</span></div>
+      <div class="kv" data-list-filter="due" style="cursor:pointer"><span class="k">재등록 임박 <span class="tiny dim">잔여 30% 이하</span></span><span class="v">${due.length}명 ›</span></div>
       <div class="kv"><span class="k">저장 위치</span><span class="v">${Store.mode === "cloud" ? "☁️ Supabase" : "💾 이 기기"}</span></div>
     </div>
     <div style="height:10px"></div>
   </div>
   ${nav("list")}`);
 
+  const paintList = () => {
+    const v = (listQuery || "").trim();
+    let list = Store.members();
+    if (v) list = list.filter((m) => m.name.includes(v) || (m.tag || "").includes(v));
+    if (listFilter === "due") list = renewalList(list).map((x) => x.m);
+    const el = $("#list");
+    if (!el) return;
+    if (!list.length) {
+      el.innerHTML = v
+        ? `<div class="empty"><b>'${esc(v)}' 검색 결과가 없습니다</b></div>`
+        : listFilter === "due"
+          ? emptyState({ em: "✅", title: "재등록 임박 회원이 없습니다", desc: "잔여 30% 이하인 회원이 없습니다" })
+          : emptyState({ em: "👥", title: "회원이 없습니다", desc: "회원을 추가해 주세요", action: `<button class="btn sm primary" data-act="add-member">회원 추가</button>` });
+      el.querySelectorAll("[data-act='add-member']").forEach((b) => {
+        if (b.dataset.bound) return;
+        b.dataset.bound = "1";
+        b.addEventListener("click", addMemberSheet);
+      });
+      return;
+    }
+    el.innerHTML = list.map(memberCard).join("");
+  };
+  paintList();
+
   const q = $("#q");
-  if (q) q.addEventListener("input", () => {
-    const v = q.value.trim();
-    const list = Store.members().filter((m) => !v || m.name.includes(v) || (m.tag || "").includes(v));
-    $("#list").innerHTML = list.length ? list.map(memberCard).join("") : `<div class="empty"><b>'${esc(v)}' 검색 결과가 없습니다</b></div>`;
+  if (q) q.addEventListener("input", () => { listQuery = q.value; paintList(); });
+  $$("[data-list-filter]").forEach((b) => b.addEventListener("click", () => {
+    const f = b.dataset.listFilter === "due" ? "due" : "all";
+    if (f === listFilter) return;
+    listFilter = f;
+    renderList();
+  }));
+  $$("[data-act='add-member']").forEach((b) => {
+    if (b.dataset.bound) return;
+    b.dataset.bound = "1";
+    b.addEventListener("click", addMemberSheet);
   });
-  $$("[data-act='add-member']").forEach((b) => b.addEventListener("click", addMemberSheet));
 }
 
 /* ---------------- 오늘 특이사항 (날짜별 회원 체크리스트) ---------------- */
@@ -332,8 +369,8 @@ function memberCard(m) {
   const lastW = [...logs].reverse().find((l) => l.weight != null)?.weight;
   const delta = firstW != null && lastW != null ? Math.round((lastW - firstW) * 10) / 10 : null;
   const total = Number(m.roundsTotal) || 0, done = Number(m.roundsDone) || 0;
-  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const remain = total ? total - done : null;
+  const rn = renewalInfo(m);
+  const pct = rn.donePct;
   const partners = Store.sharedPartners(m);
   return `<div class="member-card" data-go="#/m/${m.id}">
     ${avatar(m)}
@@ -346,7 +383,7 @@ function memberCard(m) {
       </div>
       <div class="member-meta" style="margin-top:4px">
         ${lastW != null ? `<span>${fmt1(lastW)}kg ${delta !== null ? deltaChip(delta, "weight") : ""}</span>` : `<span style="color:var(--dim)">체중 기록 없음</span>`}
-        ${remain !== null && remain <= 3 ? `<span class="tag danger">${remain <= 0 ? "회차 종료" : `${remain}회 남음`}</span>` : ""}
+        ${rn.due ? `<span class="tag danger">🔔 ${renewalLabel(rn)}</span>` : ""}
       </div>
     </div>
     <div class="member-right">
@@ -409,7 +446,7 @@ function renderToday() {
   all.forEach((m) => (m.sessions || []).filter((s) => s.date === today).forEach((s) => todaySessions.push({ m, s })));
   const todayLogs = [];
   all.forEach((m) => (m.bodyLogs || []).filter((l) => l.date === today).forEach((l) => todayLogs.push({ m, l })));
-  const giveUp = all.filter((m) => Number(m.roundsTotal) - Number(m.roundsDone) <= 3);
+  const due = renewalList(all.filter((m) => !m.archived));
   const cut = new Date(); cut.setDate(cut.getDate() - 14);
   const stale = all.filter((m) => {
     const last = [...(m.sessions || [])].sort((a, b) => String(a.date).localeCompare(String(b.date))).pop();
@@ -431,13 +468,15 @@ function renderToday() {
       ${l.memo ? `<div class="tiny muted mt6">${esc(l.memo)}</div>` : ""}
     </div>`).join("")}` : ""}
 
-    <div class="section-title">재등록 임박</div>
-    ${giveUp.length ? giveUp.map((m) => `<div class="member-card" data-go="#/m/${m.id}">
+    <div class="section-title">재등록 임박 <span class="tiny dim">잔여 30% 이하 · ${due.length}명</span><button class="link" data-open-renewal>모아보기 ›</button></div>
+    ${due.length ? due.map(({ m, info }) => {
+      const partners = Store.sharedPartners(m);
+      return `<div class="member-card" data-go="#/m/${m.id}">
       ${avatar(m)}
-      <div class="grow"><div class="member-name">${esc(m.name)}</div>
-      <div class="member-meta"><span>${m.roundsDone}/${m.roundsTotal}회 · ${Math.max(0, m.roundsTotal - m.roundsDone)}회 남음</span></div></div>
+      <div class="grow"><div class="member-name">${esc(m.name)} ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))}</span>` : ""}</div>
+      <div class="member-meta"><span>${m.roundsDone}/${m.roundsTotal}회 · <b class="bad">${renewalLabel(info)}</b></span></div></div>
       <span class="btn sm soft">상담</span>
-    </div>`).join("") : `<div class="card"><div class="tiny muted">재등록 임박 회원이 없습니다.</div></div>`}
+    </div>`; }).join("") : `<div class="card"><div class="tiny muted">재등록 임박 회원이 없습니다.</div></div>`}
 
     <div class="section-title">최근 2주 수업 없음</div>
     ${stale.length ? stale.map((m) => `<div class="member-card" data-go="#/m/${m.id}">
@@ -712,6 +751,16 @@ function nav(active) {
 
 /* data-sched-done / data-note-* / data-go 위임 (한 번만) */
 document.addEventListener("click", async (e) => {
+  const openRenewal = e.target.closest("[data-open-renewal]");
+  if (openRenewal) {
+    e.preventDefault();
+    e.stopPropagation();
+    listFilter = "due";
+    listQuery = "";
+    go("#/");
+    return;
+  }
+
   const doneBtn = e.target.closest("[data-sched-done]");
   if (doneBtn) {
     e.preventDefault();
@@ -776,6 +825,7 @@ function startSyncOnce() {
   syncStop = Store.startSync(async () => {
     const r = parse();
     if (r.view === "portal" || r.view === "session" || r.view === "bodyForm" || r.view === "ai") return;
+    if (r.view === "member" && r.tab === "ai") return; // 회원 AI 탭에서 대화 중 재렌더 방지
     route();
   });
 }
