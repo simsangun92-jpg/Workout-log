@@ -99,7 +99,11 @@ export function weightDietContext(member, date, foodNote = "", opts = {}) {
   const logs = weightLogs(member);
   const idx = logs.findIndex((l) => String(l.date) === String(base.date));
   const images = [];
-  for (const l of [prev, base]) {
+  for (const u of photoList(prev, "diet")) if (u && !images.includes(u)) images.push(u);
+  for (const l of (member?.bodyLogs || [])) {
+    if (images.length >= 3) break;
+    if (String(l.date) >= String(base.date)) continue;
+    if (daysBetween(l.date, base.date) > 3) continue;
     for (const u of photoList(l, "diet")) if (u && !images.includes(u)) images.push(u);
   }
   return {
