@@ -1,6 +1,6 @@
 /* workout.js — PT 수업 운동 기록 (직전 수업 배너·말로 채우기·세트 증감·순서·타이머·요약 복사) */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js";
-import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=148";
+import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=149";
 
 /* 🎙️ 말로 수업 채우기 상태 — 화면을 다시 그려도 입력·미리보기가 살아 있게 모듈에 둔다 */
 const QI = { text: "", items: null, notes: "", rec: null, listening: false };
@@ -914,6 +914,7 @@ async function qiApply(mode) {
   toast(mode === "replace"
     ? `방금 말한 종목 ${added}개로 채웠습니다`
     : `${filled}세트 채움${added ? ` · 새 종목 ${added}개` : ""}${merged ? ` · 기존 ${merged}개에 이어 붙임` : ""}`, {
+    duration: 6000,
     undo: () => { d.exercises = snap.exercises; d.memo = snap.memo; Workout.rerender(); }
   });
 }
