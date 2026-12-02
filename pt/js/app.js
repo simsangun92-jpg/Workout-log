@@ -3,8 +3,8 @@ import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDa
 import { Store, Pin, Cloud } from "./store.js";
 import { Workout } from "./workout.js?v=149";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
-import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=152";
-import { renderAI, mountAI } from "./ai.js?v=152";
+import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=153";
+import { renderAI, mountAI } from "./ai.js?v=153";
 import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=146";
 
 const VERSION = "1.5.8";

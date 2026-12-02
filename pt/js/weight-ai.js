@@ -155,6 +155,15 @@ export function isWeightChip(text) {
   return String(text || "").trim() === WEIGHT_CHIP;
 }
 
+/** ①②③ 앞에 줄바꿈을 넣고 앞머리 불릿(- )을 다듬는다(모델이 한 줄로 붙여 답해도 읽기 쉽게). */
+export function prettyWeightReply(text) {
+  let s = String(text || "");
+  s = s.replace(/[ \t]*[①②③]/g, (m) => `\n${m.trim()}`);
+  s = s.replace(/^\s*-\s*/gm, "");
+  s = s.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").trim();
+  return s;
+}
+
 /** AI 탭 칩 → 실제로 보낼 요청문 */
 export function weightDietPrompt(member, date, foodNote = "") {
   const ctx = weightDietContext(member, date, foodNote);
@@ -223,7 +232,7 @@ export function weightAiHtml(member, log, isLatest) {
         <span>🤖 체중·식단 AI 피드백</span>
         <span class="tiny dim">${esc(timeLabel(saved.at))}${saved.saved ? " · 기록 저장됨" : ""}</span>
       </div>
-      <div class="wai-body">${bodyHtml(saved.text)}</div>
+      <div class="wai-body">${bodyHtml(prettyWeightReply(saved.text))}</div>
       <div class="wai-acts">
         <button class="btn sm" data-act="wai-copy" data-date="${esc(log.date)}">📋 카톡 복사</button>
         <button class="btn sm soft" data-act="wai-save" data-date="${esc(log.date)}"${saved.saved ? " disabled" : ""}>${saved.saved ? "✓ 저장됨" : "💾 기록에 저장"}</button>
@@ -272,7 +281,7 @@ export async function askWeightFeedback(member, date, foodNote = "", rerender) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok !== true) throw new Error(errorText(data, res.status));
     cacheSet(m.id, date, {
-      text: String(data.reply || "").trim() || "(빈 응답)",
+      text: prettyWeightReply(data.reply) || "(빈 응답)",
       model: data.model || "",
       at: new Date().toISOString(),
       prevDate: pair.prev.date,
