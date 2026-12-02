@@ -4,8 +4,9 @@ import { Store, Pin, Cloud } from "./store.js";
 import { Workout } from "./workout.js";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
 import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js";
+import { renderAI, mountAI } from "./ai.js";
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 let gateUnlocked = false;
 let syncStop = null;
 
@@ -21,6 +22,7 @@ function parse() {
   if (!seg.length) return { view: "list" };
   if (seg[0] === "settings") return { view: "settings" };
   if (seg[0] === "today") return { view: "today" };
+  if (seg[0] === "ai") return { view: "ai", memberId: query.get("m") || "" };
   if (seg[0] === "m" && seg[1]) {
     const id = decodeURIComponent(seg[1]);
     const tail = seg[2] || "";
@@ -46,6 +48,7 @@ async function route() {
   if (!(await gateOk())) return;
   if (r.view === "list") return renderList();
   if (r.view === "today") return renderToday();
+  if (r.view === "ai") return renderAiView(r.memberId);
   const member = Store.get(r.id);
   if (!member) { toast("회원을 찾을 수 없습니다"); return go("#/"); }
   if (r.view === "member") return renderMemberView(member, r.tab, r.exercise);
@@ -447,6 +450,13 @@ function renderToday() {
   ${nav("today")}`);
 }
 
+/* ---------------- AI 비서 ---------------- */
+function renderAiView(memberId) {
+  document.title = "AI 비서 · PT Member Log";
+  renderInto(renderAI(memberId) + nav("ai"));
+  mountAI(memberId, () => renderAiView(memberId));
+}
+
 /* ---------------- member views ---------------- */
 function renderMemberView(member, tab, exercise) {
   renderInto(renderMemberDetail(member, tab, { flowExercise: exercise }));
@@ -692,9 +702,10 @@ function renderSettings() {
 
 /* ---------------- nav ---------------- */
 function nav(active) {
-  return `<nav class="bottom"><div class="nav-inner" style="grid-template-columns:repeat(3,1fr)">
+  return `<nav class="bottom"><div class="nav-inner" style="grid-template-columns:repeat(4,1fr)">
     <button class="nav-item ${active === "list" ? "active" : ""}" data-go="#/"><span class="ic">👥</span>회원</button>
     <button class="nav-item ${active === "today" ? "active" : ""}" data-go="#/today"><span class="ic">📅</span>오늘</button>
+    <button class="nav-item ${active === "ai" ? "active" : ""}" data-go="#/ai"><span class="ic">🤖</span>AI</button>
     <button class="nav-item ${active === "settings" ? "active" : ""}" data-go="#/settings"><span class="ic">⚙️</span>설정</button>
   </div></nav>`;
 }
@@ -764,7 +775,7 @@ function startSyncOnce() {
   if (syncStop) return;
   syncStop = Store.startSync(async () => {
     const r = parse();
-    if (r.view === "portal" || r.view === "session" || r.view === "bodyForm") return;
+    if (r.view === "portal" || r.view === "session" || r.view === "bodyForm" || r.view === "ai") return;
     route();
   });
 }

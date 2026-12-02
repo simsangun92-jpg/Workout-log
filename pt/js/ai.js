@@ -1,0 +1,338 @@
+/* ai.js — 🤖 AI 비서 (트레이너 전용)
+ *  · 현재 앱에 로드된 오늘 수업·특이사항·회원 요약·선택 회원 기록을 컨텍스트로 보낸다.
+ *  · 서버(Supabase Edge Function pt-ai-assistant)가 PIN을 확인하고 Gemini를 호출한다.
+ *  · API 키는 브라우저에 없다(Edge Function Secret).
+ */
+import { esc, toast, todayISO, fmtDate, fmtNum, fmt1 } from "./util.js";
+import { Store, Cloud, Pin } from "./store.js";
+import { Workout } from "./workout.js";
+import { topBar } from "./ui.js";
+
+const SS = "ptlog_ai_chat_v1";
+const KEEP = 40;
+
+const CHIPS = [
+  "오늘 남은 수업이랑 특이사항 정리해줘",
+  "이 회원 다음 루틴 추천해줘",
+  "체중·인바디 변화 분석해줘",
+  "재등록 임박 회원 정리해줘",
+];
+
+function loadChat() {
+  try {
+    const raw = sessionStorage.getItem(SS);
+    const j = raw ? JSON.parse(raw) : null;
+    if (j && Array.isArray(j.messages)) return j;
+  } catch { /* ignore */ }
+  return { messages: [] };
+}
+function saveChat(chat) {
+  if (chat.messages.length > KEEP) chat.messages = chat.messages.slice(-KEEP);
+  try { sessionStorage.setItem(SS, JSON.stringify(chat)); } catch { /* ignore */ }
+}
+const clip = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
+
+function plusDays(iso, n) {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/* ---------------- 컨텍스트 ---------------- */
+function memberBrief(m) {
+  const logs = [...(m.bodyLogs || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const wl = logs.filter((l) => l.weight != null);
+  const first = wl[0], last = wl[wl.length - 1];
+  const sessions = [...(m.sessions || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const lastS = sessions[sessions.length - 1];
+  const total = Number(m.roundsTotal) || 0, done = Number(m.roundsDone) || 0;
+  return {
+    name: m.name,
+    tag: m.tag || "",
+    goal: clip(m.goal, 60),
+    rounds: total ? `${done}/${total}` : `${done}`,
+    remain: total ? total - done : null,
+    shared_with: Store.sharedPartners(m).map((p) => p.name),
+    last_session: lastS ? { date: lastS.date, focus: Workout.focus(lastS.exercises), rounds: lastS.rounds ?? null } : null,
+    weight: last ? {
+      latest: last.weight,
+      latest_date: last.date,
+      first: first ? first.weight : null,
+      delta: first && last !== first ? Math.round((last.weight - first.weight) * 10) / 10 : null,
+    } : null,
+    records: { body_logs: logs.length, sessions: sessions.length },
+  };
+}
+
+function memberDetail(m) {
+  const logs = [...(m.bodyLogs || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const sessions = [...(m.sessions || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return {
+    name: m.name,
+    tag: m.tag || "",
+    goal: m.goal || "",
+    note: clip(m.note, 200),
+    rounds_done: Number(m.roundsDone) || 0,
+    rounds_total: Number(m.roundsTotal) || 0,
+    body_logs: logs.slice(-14).map((l) => ({
+      date: l.date,
+      weight: l.weight, smm: l.smm, fat_pct: l.fatPct, fat_kg: l.fatKg, bmi: l.bmi,
+      memo: clip(l.memo, 100), feedback: clip(l.feedback, 160),
+    })),
+    sessions: sessions.slice(-10).map((s) => ({
+      date: s.date,
+      rounds: s.rounds ?? null,
+      focus: Workout.focus(s.exercises),
+      volume: s.volume ?? null,
+      memo: clip(s.memo, 120),
+      exercises: (s.exercises || []).map((e) => ({
+        name: e.name,
+        sets: (e.sets || []).filter((x) => x && (x.done || x.w || x.r))
+          .map((x) => `${x.w || "-"}kg×${x.r || "-"}`).join(" / "),
+      })),
+    })),
+    routines: (m.routines || []).map((r) => ({
+      name: r.name,
+      exercises: (r.exercises || []).map((e) => `${e.name} ${e.sets}세트 휴식${e.rest}초 RIR${e.rir}`),
+    })),
+  };
+}
+
+export function buildContext(member) {
+  const today = todayISO();
+  const until = plusDays(today, 7);
+  const scheduleAt = (iso) => Store.scheduleItems(iso).map((it) => {
+    const m = it.memberId ? Store.get(it.memberId) : null;
+    return {
+      date: it.date, time: it.time,
+      member: m?.name || it.name || "",
+      tag: m?.tag || "",
+      focus: it.focus || "",
+      calendar_rounds: it.rounds ?? null,
+      done: !!it.done,
+      rounds: m ? `${Number(m.roundsDone) || 0}/${Number(m.roundsTotal) || 0}` : "",
+    };
+  });
+  const notes = Store.notes()
+    .filter((n) => n.date >= today && n.date <= until)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .map((n) => ({ date: n.date, member: n.memberName || "", content: n.content, done: !!n.done }));
+  const upcoming = [];
+  for (let i = 1; i <= 7; i++) {
+    const iso = plusDays(today, i);
+    const items = scheduleAt(iso);
+    if (items.length) upcoming.push(...items);
+  }
+  return {
+    today,
+    weekday: ["일", "월", "화", "수", "목", "금", "토"][new Date(today + "T00:00:00").getDay()],
+    trainer: Store.db?.trainer || {},
+    today_schedule: scheduleAt(today),
+    upcoming_schedule: upcoming.slice(0, 30),
+    notes,
+    members: Store.members().map(memberBrief),
+    selected_member: member ? memberDetail(member) : null,
+  };
+}
+
+/* ---------------- 화면 ---------------- */
+function bubble(m) {
+  const me = m.role === "user";
+  const text = esc(m.text || "").replace(/\n/g, "<br>");
+  const acts = (m.actions || []).map((a, i) => {
+    const payload = encodeURIComponent(JSON.stringify(a));
+    return `<button class="ai-act" data-ai-note="${payload}">＋ 특이사항에 추가<span class="ai-act-t">${esc(clip(a.content, 40))}</span></button>`;
+  }).join("");
+  return `<div class="ai-msg ${me ? "me" : "ai"}${m.error ? " err" : ""}">
+    ${me ? "" : `<div class="ai-ava">🤖</div>`}
+    <div class="ai-col">
+      <div class="ai-bubble">${text}</div>
+      ${acts ? `<div class="ai-acts">${acts}</div>` : ""}
+      ${!me && m.model ? `<div class="ai-meta">${esc(m.model)}</div>` : ""}
+    </div>
+  </div>`;
+}
+
+function messagesHtml(chat, typing) {
+  if (!chat.messages.length && !typing) {
+    return `<div class="ai-empty">
+      <div class="ai-empty-em">🤖</div>
+      <div class="ai-empty-t">무엇이든 물어보세요</div>
+      <div class="ai-empty-d">오늘 수업·특이사항·회원 기록을 함께 읽고 답합니다.<br>아래 빠른 질문을 눌러도 됩니다.</div>
+    </div>`;
+  }
+  return chat.messages.map(bubble).join("") +
+    (typing ? `<div class="ai-msg ai"><div class="ai-ava">🤖</div><div class="ai-col"><div class="ai-bubble typing"><i></i><i></i><i></i></div></div></div>` : "");
+}
+
+function errorText(data, status) {
+  const code = data?.error || "";
+  if (status === 401 || code === "bad_pin") return "PIN이 맞지 않습니다. 앱을 다시 열어 주세요.";
+  if (code === "missing_gemini_key") return "서버에 Gemini 키가 없습니다. (관리자 설정 필요)";
+  if (/gemini_429/.test(code)) return "무료 사용량이 잠시 찼습니다. 1분 뒤 다시 시도해 주세요.";
+  if (/gemini_503/.test(code)) return "Gemini가 잠시 혼잡합니다. 다시 시도해 주세요.";
+  if (code === "gemini_failed") return "Gemini 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  return `요청 실패${status ? ` (${status})` : ""}: ${data?.detail || data?.error || "알 수 없는 오류"}`;
+}
+
+export function renderAI(selId) {
+  const chat = loadChat();
+  const members = Store.members();
+  const sel = selId ? Store.get(selId) : null;
+  return `${topBar({ title: "🤖 AI 비서", sub: "Gemini · 수업 보조" })}
+  <div class="page ai-page">
+    <div class="ai-context">
+      <div class="ai-ctx-row">
+        <span class="ai-ctx-ic">📎</span>
+        <span class="grow">오늘 수업 ${Store.scheduleItems(todayISO()).length}건 · 특이사항 ${Store.notes().filter((n) => n.date === todayISO()).length}건 · 회원 ${members.length}명</span>
+      </div>
+      <div class="ai-ctx-row">
+        <span class="ai-ctx-ic">👤</span>
+        <select class="ai-sel" id="aiMember">
+          <option value="">회원 선택 안 함</option>
+          ${members.map((m) => `<option value="${esc(m.id)}"${sel && sel.id === m.id ? " selected" : ""}>${esc(m.name)}${m.tag ? ` · ${esc(m.tag)}` : ""}</option>`).join("")}
+        </select>
+      </div>
+    </div>
+    <div class="ai-chips" id="aiChips">
+      ${CHIPS.map((c) => `<button class="ai-chip" data-chip="${esc(c)}">${esc(c)}</button>`).join("")}
+    </div>
+    <div class="ai-msgs" id="aiMsgs">${messagesHtml(chat, false)}</div>
+    <div class="ai-compose">
+      <textarea id="aiInput" rows="1" placeholder="예) 오늘 남은 수업이랑 특이사항 정리해줘" autocomplete="off"></textarea>
+      <button class="ai-send" id="aiSend" aria-label="보내기">↑</button>
+    </div>
+    <div class="ai-foot">무료 Gemini API로 답합니다. 회원 기록 일부가 Google로 전송됩니다.</div>
+  </div>`;
+}
+
+export function mountAI(selId, rerender) {
+  const msgsEl = document.getElementById("aiMsgs");
+  const input = document.getElementById("aiInput");
+  const sendBtn = document.getElementById("aiSend");
+  const selEl = document.getElementById("aiMember");
+  let typing = false;
+
+  const scrollBottom = () => {
+    const m = document.getElementById("aiMsgs");
+    if (m) m.scrollTop = m.scrollHeight;
+  };
+  const paint = () => {
+    const chat = loadChat();
+    if (msgsEl) msgsEl.innerHTML = messagesHtml(chat, typing);
+    scrollBottom();
+    bind();
+  };
+
+  const setBusy = (b) => {
+    typing = b;
+    if (sendBtn) sendBtn.disabled = b;
+    if (input) input.disabled = b;
+  };
+
+  async function send(text) {
+    const t = String(text || "").trim();
+    if (!t || typing) return;
+    const chat = loadChat();
+    chat.messages.push({ role: "user", text: t });
+    saveChat(chat);
+    if (input) { input.value = ""; input.style.height = "auto"; }
+    typing = true;
+    paint();
+    const member = selEl?.value ? Store.get(selEl.value) : null;
+    try {
+      if (!Cloud.configured) throw new Error("클라우드 연결이 없습니다. 설정에서 Supabase를 연결해 주세요.");
+      const res = await fetch(`${Cloud.url}/functions/v1/pt-ai-assistant`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: Cloud.key,
+          Authorization: `Bearer ${Cloud.key}`,
+        },
+        body: JSON.stringify({
+          pin: Pin.get(),
+          messages: chat.messages.map((m) => ({ role: m.role, text: m.text })),
+          context: buildContext(member),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok !== true) throw new Error(errorText(data, res.status));
+      chat.messages.push({
+        role: "assistant", text: data.reply || "(빈 응답)",
+        actions: Array.isArray(data.actions) ? data.actions : [],
+        model: data.model || "",
+      });
+    } catch (e) {
+      chat.messages.push({ role: "assistant", text: e.message || "요청에 실패했습니다", error: true });
+    }
+    typing = false;
+    saveChat(chat);
+    paint();
+    if (sendBtn) sendBtn.disabled = false;
+    if (input) input.disabled = false;
+  }
+
+  function bind() {
+    msgsEl?.querySelectorAll("[data-ai-note]").forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", async () => {
+        let a = {};
+        try { a = JSON.parse(decodeURIComponent(btn.dataset.aiNote || "%7B%7D")); } catch { return; }
+        if (!a.content) return;
+        const m = a.member_name ? Store.members().find((x) => x.name === a.member_name) : null;
+        btn.disabled = true;
+        try {
+          await Store.addNote({
+            date: a.date || todayISO(),
+            memberId: m?.id || "",
+            memberName: m?.name || a.member_name || "",
+            content: a.content,
+          });
+          btn.classList.add("done");
+          btn.textContent = "✓ 특이사항에 추가됨";
+          toast("특이사항에 추가했습니다");
+        } catch (e) {
+          btn.disabled = false;
+          toast(e.message || "저장 실패");
+        }
+      });
+    });
+  }
+
+  document.getElementById("aiChips")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-chip]");
+    if (!chip) return;
+    let q = chip.dataset.chip || "";
+    if (q.startsWith("이 회원") && !selEl?.value) {
+      toast("먼저 위에서 회원을 선택해 주세요");
+      selEl?.focus();
+      return;
+    }
+    send(q);
+  });
+
+  if (selEl) {
+    selEl.addEventListener("change", () => {
+      const id = selEl.value;
+      history.replaceState(null, "", id ? `#/ai?m=${encodeURIComponent(id)}` : "#/ai");
+    });
+  }
+
+  if (input) {
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(120, input.scrollHeight) + "px";
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input.value); }
+    });
+    input.addEventListener("focus", () => setTimeout(scrollBottom, 250));
+  }
+  if (sendBtn) sendBtn.addEventListener("click", () => send(input?.value));
+
+  bind();
+  scrollBottom();
+}
+
+export function clearChat() { try { sessionStorage.removeItem(SS); } catch { /* ignore */ } }
