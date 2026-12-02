@@ -100,6 +100,12 @@
     transition: border-color .15s, background .15s;
   }
   .set-row.done { border-color: var(--accent); background: rgba(249,115,22,0.11); }
+  .set-row.auto { border-style: dashed; }
+  .set-row.auto .set-inp { color: #c9c9d1; }
+  .auto-tag {
+    font-size: 9px; font-weight: 800; color: var(--accent); letter-spacing: 0.2px;
+    border: 1px solid rgba(249,115,22,0.45); border-radius: 4px; padding: 1px 3px; flex-shrink: 0;
+  }
   .set-lbl {
     font-size: 11px; color: var(--muted); width: 42px; font-weight: 800;
     letter-spacing: 0.4px; text-transform: uppercase; flex-shrink: 0;
@@ -663,6 +669,8 @@ function goalRepsOf(goal) {
 
 // ================= 빠른 조절 (−2.5kg / +2.5kg, −1회 / +1회) =================
 let ACTIVE_SET = {}; // exId -> 조절 버튼을 보여 줄 세트 번호
+let LAST_SET_FOCUS_TS = 0; // 세트 칸을 마지막으로 누른 시각(조절 버튼 뒤 키보드 유지 판단)
+function setInputWasRecent() { return Date.now() - LAST_SET_FOCUS_TS < 20000; }
 
 function activeIdxFor(exId, d, cnt) {
   const picked = ACTIVE_SET[exId];
@@ -679,6 +687,115 @@ function setActiveSet(exId, idx) {
   for (let i = 0; i < rows.length; i++) {
     rows[i].style.display = (Number(rows[i].getAttribute("data-idx")) === idx) ? "flex" : "none";
   }
+}
+
+// ================= 다음 세트 자동 채우기 =================
+// 직전 세트에 적은 무게·횟수를 다음 세트 칸에 그대로 채워 둔다.
+// 채운 값에는 "자동" 표시가 붙고, 마음대로 고칠 수 있다.
+// 고치거나 ✓ 하거나 Enter 로 넘긴 세트만 실제 기록이 되고,
+// 채워만 두고 손대지 않은 세트는 저장·복사에서 빠진다(한 적 없는 세트가 기록에 남지 않게).
+function isAuto(d, idx) {
+  return !!(d && Array.isArray(d.auto) && d.auto[idx]);
+}
+
+function clearAuto(d, idx) {
+  if (d && Array.isArray(d.auto)) d.auto[idx] = false;
+}
+
+function setAutoSet(d, idx, val) {
+  if (!d) return;
+  if (!Array.isArray(d.auto)) d.auto = [];
+  d.sets[idx] = val;
+  d.auto[idx] = true;
+  d.done[idx] = false;
+}
+
+// 이 세트 앞쪽에서 마지막으로 값이 적힌 세트의 값 (자동으로 채운 값도 포함)
+function prevSetValue(d, idx) {
+  for (let i = idx - 1; i >= 0; i--) {
+    const v = String(d.sets[i] == null ? "" : d.sets[i]).trim();
+    if (v) return v;
+  }
+  return "";
+}
+
+// 다시 그리지 않고 칸 하나에만 "자동" 표시를 붙인다 (포커스·키보드 유지)
+function markRowAuto(exId, idx) {
+  const row = document.getElementById(`row_${exId}_${idx}`);
+  if (!row) return;
+  row.classList.add("auto");
+  if (!row.querySelector(".auto-tag")) {
+    const tag = document.createElement("span");
+    tag.className = "auto-tag";
+    tag.textContent = "자동";
+    const lbl = row.querySelector(".set-lbl");
+    if (lbl && lbl.nextSibling) row.insertBefore(tag, lbl.nextSibling);
+    else row.appendChild(tag);
+  }
+}
+
+function unmarkRowAuto(exId, idx) {
+  const row = document.getElementById(`row_${exId}_${idx}`);
+  if (!row) return;
+  row.classList.remove("auto");
+  const tag = row.querySelector(".auto-tag");
+  if (tag) tag.remove();
+}
+
+function restoreSetFocus(rowId, allowScroll) {
+  const row = document.getElementById(rowId);
+  const inp = row && row.querySelector(".set-inp");
+  if (!inp) return;
+  try { inp.focus({ preventScroll: !allowScroll }); } catch (e) { inp.focus(); }
+  try { const n = inp.value.length; inp.setSelectionRange(n, n); } catch (e) {}
+}
+
+// 다음 세트 칸으로 포커스를 옮기고 그 칸의 −2.5kg/+1회 버튼을 보여 준다
+function focusSet(exId, idx) {
+  setActiveSet(exId, idx);
+  restoreSetFocus(`row_${exId}_${idx}`, true);
+}
+
+// 칸을 누르면: 비어 있을 때 앞 세트 값을 채워 준다. 화면은 그대로 두고 값만 넣어 키보드가 유지된다.
+function onSetFocus(exId, idx, el) {
+  LAST_SET_FOCUS_TS = Date.now();
+  setActiveSet(exId, idx);
+  const ex = findExercise(exId);
+  if (!ex) return;
+  const cnt = getCount(currentDay, ex);
+  if (idx >= cnt) return;
+  const d = getDraft(currentDay, exId, cnt, ex.rir);
+  if (String(d.sets[idx] == null ? "" : d.sets[idx]).trim()) return;
+  const v = prevSetValue(d, idx);
+  if (!v) return;
+  setAutoSet(d, idx, v);
+  if (el) el.value = v;
+  saveState("draft");
+  markRowAuto(exId, idx);
+}
+
+// 키보드의 Enter/다음: 이 세트는 적은 것으로 보고 다음 세트로 넘어간다
+function onSetKey(ev, exId, idx) {
+  if (ev.key !== "Enter") return;
+  ev.preventDefault();
+  const ex = findExercise(exId);
+  if (!ex) return;
+  const cnt = getCount(currentDay, ex);
+  const d = getDraft(currentDay, exId, cnt, ex.rir);
+  const cur = String(d.sets[idx] == null ? "" : d.sets[idx]).trim();
+  if (!cur) return;
+  clearAuto(d, idx);            // 직접 적고 넘어간 세트 = 실제 기록
+  const nextIdx = idx + 1;
+  if (nextIdx >= cnt) {
+    // 마지막 세트면 키보드만 닫는다 (세트를 더 하려면 ＋ 세트 추가)
+    saveState("draft");
+    render();
+    return;
+  }
+  if (!String(d.sets[nextIdx] == null ? "" : d.sets[nextIdx]).trim()) setAutoSet(d, nextIdx, cur);
+  saveState("draft");
+  render();
+  focusSet(exId, nextIdx);
 }
 
 function adjustSet(exId, idx, kind, sign) {
@@ -704,9 +821,11 @@ function adjustSet(exId, idx, kind, sign) {
     p.reps = Math.max(1, Math.round(p.reps + sign));
   }
   d.sets[idx] = buildSet(p);
+  clearAuto(d, idx);
   ACTIVE_SET[exId] = idx;
   saveState("draft");
   render();
+  if (setInputWasRecent()) restoreSetFocus(`row_${exId}_${idx}`);
 }
 
 // ================= 휴식 타이머 알림음·진동 =================
@@ -910,6 +1029,7 @@ function getDraft(day, exId, count, defaultRir) {
   }
   if (!Array.isArray(d.sets)) d.sets = [];
   if (!Array.isArray(d.done)) d.done = [];
+  if (!Array.isArray(d.auto)) d.auto = [];
   while (d.sets.length < count) d.sets.push("");
   while (d.done.length < count) d.done.push(false);
   if (d.rir === undefined || d.rir === null) d.rir = defaultRir;
@@ -1088,6 +1208,14 @@ async function loadProgram() {
 }
 
 function render() {
+  // 입력 중이던 세트 칸은 다시 그려도 포커스를 되돌린다 (키보드가 내려가지 않게)
+  let keepFocus = null;
+  const ae = document.activeElement;
+  if (ae && ae.classList && ae.classList.contains("set-inp")) {
+    const row = ae.closest ? ae.closest(".set-row") : null;
+    if (row && row.id) keepFocus = row.id;
+  }
+
   document.getElementById("todayLabel").textContent = todayStr();
   const mBtn = document.getElementById("modeBtn");
   mBtn.textContent = viewMode === "record" ? "히스토리" : "기록하기";
@@ -1166,15 +1294,19 @@ function render() {
     let setsHtml = `<div class="sets-grid">`;
     for (let i = 0; i < cnt; i++) {
       const isDone = d.done[i];
+      const isAutoVal = !isDone && isAuto(d, i);
       const prevSet = prev && prev.sets[i] && String(prev.sets[i]).trim() ? String(prev.sets[i]) : "";
       const ph = prevSet ? "이전 " + prevSet : "예: 8핀x10";
       const parsed = parseSet(d.sets[i]) || (prev && prev.sets[i] ? parseSet(prev.sets[i]) : null);
       const stepTxt = (parsed && parsed.unit === "핀") ? "1핀" : "2.5kg";
       setsHtml += `
-        <div class="set-row ${isDone ? "done" : ""}" id="row_${ex.id}_${i}">
+        <div class="set-row ${isDone ? "done" : ""} ${isAutoVal ? "auto" : ""}" id="row_${ex.id}_${i}">
           <span class="set-lbl">${i + 1}</span>
-          <input class="set-inp" type="text" placeholder="${esc(ph)}" value="${esc(d.sets[i] || "")}"
-            oninput="updateSet('${ex.id}', ${i}, this.value)" onfocus="setActiveSet('${ex.id}', ${i})">
+          ${isAutoVal ? `<span class="auto-tag">자동</span>` : ""}
+          <input class="set-inp" type="text" enterkeyhint="${i + 1 < cnt ? "next" : "done"}" placeholder="${esc(ph)}" value="${esc(d.sets[i] || "")}"
+            oninput="updateSet('${ex.id}', ${i}, this.value)"
+            onfocus="onSetFocus('${ex.id}', ${i}, this)"
+            onkeydown="onSetKey(event, '${ex.id}', ${i})">
           <button class="check-btn" onclick="toggleDone('${ex.id}', ${i}, ${ex.rest})">${isDone ? "✓" : ""}</button>
         </div>
         <div class="qs-row" data-idx="${i}" style="display:${aIdx === i ? "flex" : "none"};">
@@ -1230,6 +1362,8 @@ function render() {
   });
 
   document.getElementById("doneCount").textContent = `${doneSets} / ${totalSets} 세트`;
+
+  if (keepFocus) restoreSetFocus(keepFocus);
 }
 
 function findExercise(exId) {
@@ -1240,6 +1374,11 @@ function updateSet(exId, idx, val) {
   const d = state.draft[currentDay] && state.draft[currentDay][exId];
   if (!d) return;
   d.sets[idx] = val;
+  // 자동으로 채워 둔 값을 직접 고쳤으면 그 순간 실제 기록이 된다
+  if (isAuto(d, idx)) {
+    clearAuto(d, idx);
+    unmarkRowAuto(exId, idx);
+  }
   saveState("draft");
 }
 
@@ -1256,6 +1395,7 @@ function changeSets(exId, delta) {
     if (lastVal && !confirm(`${cur}세트에 적은 "${lastVal}" 기록을 지울까요?`)) return;
     d.sets.length = cur - 1;
     d.done.length = cur - 1;
+    if (Array.isArray(d.auto)) d.auto.length = cur - 1;
     saveCount(currentDay, exId, cur - 1);
     saveState(["counts", "draft"]);
     render();
@@ -1268,6 +1408,8 @@ function changeSets(exId, delta) {
   }
   d.sets.push(copy);
   d.done.push(false);
+  if (!Array.isArray(d.auto)) d.auto = [];
+  d.auto.push(!!copy);          // 복사해 넣은 값은 '자동' — ✓ 하거나 고치면 기록에 남는다
   saveCount(currentDay, exId, cur + 1);
   saveState(["counts", "draft"]);
   render();
@@ -1283,26 +1425,35 @@ function fillPrev(exId, idx) {
   const cnt = getCount(currentDay, ex);
   if (idx >= cnt) { showToast("그 세트가 지금은 없어요"); return; }
   const d = getDraft(currentDay, exId, cnt, ex.rir);
-  if ((d.sets[idx] || "").trim() !== "") { showToast("이미 적은 세트예요 — 지우면 채울 수 있어요"); return; }
+  if ((d.sets[idx] || "").trim() !== "" && !isAuto(d, idx)) { showToast("이미 적은 세트예요 — 지우면 채울 수 있어요"); return; }
   d.sets[idx] = prev.sets[idx];
+  clearAuto(d, idx);
   saveState("draft");
   render();
   showToast(`${idx + 1}세트에 이전 기록을 넣었어요`);
 }
 function toggleDone(exId, idx, restSec) {
+  const ex = findExercise(exId);
   const d = state.draft[currentDay] && state.draft[currentDay][exId];
   if (!d) return;
+  if (!Array.isArray(d.auto)) d.auto = [];
   if (!d.done[idx]) {
-    // 빈칸으로 체크하면 그 세트의 직전 기록을 먼저 채운다
+    // 빈칸으로 체크하면 오늘 앞 세트 값 → 지난번 그 세트 기록 순으로 먼저 채운다
     if (!String(d.sets[idx] || "").trim()) {
+      const today = prevSetValue(d, idx);
       const prev = PREV_CACHE[exId];
-      const pv = prev && prev.sets[idx] ? String(prev.sets[idx]) : "";
+      const pv = today || (prev && prev.sets[idx] ? String(prev.sets[idx]) : "");
       if (pv) {
         d.sets[idx] = pv;
-        showToast(`${idx + 1}세트에 이전 기록을 넣었어요`);
+        showToast(`${idx + 1}세트에 ${today ? "앞 세트" : "이전"} 기록을 넣었어요`);
       }
     }
+    clearAuto(d, idx);            // ✓ 누른 세트는 한 세트로 인정 → 실제 기록
     d.done[idx] = true;
+    // 다음 세트가 비어 있으면 지금 세트의 무게·횟수를 채워 둔다
+    const cnt = ex ? getCount(currentDay, ex) : 0;
+    const v = String(d.sets[idx] || "").trim();
+    if (v && idx + 1 < cnt && !String(d.sets[idx + 1] || "").trim()) setAutoSet(d, idx + 1, v);
   } else {
     d.done[idx] = false;
   }
@@ -1322,30 +1473,38 @@ function updateMemo(exId, val) {
 // 지금 화면에 보이는 실제 세트 수만큼만 잘라서 저장/복사한다
 function draftItems() {
   const items = {};
-  let hasAny = false;
+  let hasAny = false, skippedAuto = 0;
   dayExercises(currentDay).forEach(ex => {
     const cnt = getCount(currentDay, ex);
     const d = getDraft(currentDay, ex.id, cnt, ex.rir);
-    const sets = d.sets.slice(0, cnt);
-    if (sets.some(s => (s || "").trim() !== "")) hasAny = true;
+    const sets = [];
+    for (let i = 0; i < cnt; i++) {
+      const v = String(d.sets[i] == null ? "" : d.sets[i]).trim();
+      // 자동으로 채워만 두고 고치지도 ✓ 하지도 않은 세트는 실제 기록이 아니므로 뺀다
+      if (v && isAuto(d, i)) { sets.push(""); skippedAuto++; }
+      else sets.push(v);
+    }
+    if (sets.some(s => s !== "")) hasAny = true;
     items[ex.id] = { name: ex.name, sets, rir: d.rir, memo: d.memo };
   });
-  return { items, hasAny };
+  return { items, hasAny, skippedAuto };
 }
 
 function finishSession() {
   const dayObj = PROGRAM[currentDay];
-  const { items, hasAny } = draftItems();
+  const { items, hasAny, skippedAuto } = draftItems();
   if (!hasAny) { showToast("최소 한 세트 이상 적어 주세요"); return; }
   if (!state.history[currentDay]) state.history[currentDay] = [];
   state.history[currentDay].push({ date: todayStr(), ts: Date.now(), items, weight: todayWeight() });
   dayExercises(currentDay).forEach(ex => {
     const cnt = getCount(currentDay, ex);
-    state.draft[currentDay][ex.id] = { sets: Array(cnt).fill(""), done: Array(cnt).fill(false), rir: ex.rir, memo: "" };
+    state.draft[currentDay][ex.id] = { sets: Array(cnt).fill(""), done: Array(cnt).fill(false), auto: Array(cnt).fill(false), rir: ex.rir, memo: "" };
   });
   saveState(["hist", "draft"]);
   render();
-  showToast("저장 완료! 히스토리에도 쌓였어요");
+  showToast(skippedAuto
+    ? `저장 완료 · 자동으로 채워만 둔 ${skippedAuto}세트는 뺐어요`
+    : "저장 완료! 히스토리에도 쌓였어요");
 }
 
 function formatSessionText(dayKey, dateLabel, items, weight) {
@@ -1910,6 +2069,7 @@ function quickApply() {
       if (k >= cnt) break;
       d.sets[k] = qpSetString(sets[i]);
       d.done[k] = false;
+      clearAuto(d, k);
       filled++;
     }
     if (!firstId) firstId = ex.id;
