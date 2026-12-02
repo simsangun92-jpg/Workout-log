@@ -1,5 +1,11 @@
-/* workout.js — PT 수업 운동 기록 (직전 수업 배너·자동 채움·세트 증감·순서·타이머·요약 복사) */
+/* workout.js — PT 수업 운동 기록 (직전 수업 배너·말로 채우기·세트 증감·순서·타이머·요약 복사) */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js";
+import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=147";
+
+/* 🎙️ 말로 수업 채우기 상태 — 화면을 다시 그려도 입력·미리보기가 살아 있게 모듈에 둔다 */
+const QI = { text: "", items: null, notes: "", rec: null, listening: false };
+function qiReset() { QI.text = ""; QI.items = null; QI.notes = ""; }
+function qiStopRec() { try { QI.rec && QI.rec.stop(); } catch { /* ignore */ } }
 
 export const PARTS = [
   { key: "가슴", group: "상체 밀기" },
@@ -46,6 +52,7 @@ export const Workout = {
 
   start(member, session) {
     this.member = member;
+    qiReset();
     this.timer = { secs: 90, left: 90, running: false, id: null };
     if (session) {
       this.draft = this.fromSession(session);
@@ -190,6 +197,25 @@ export const Workout = {
         </div>
       </div>
 
+      <div class="qi-card mb10" id="qiCard">
+        <div class="qi-head">
+          <div class="qi-title">🎙️ 말로 수업 채우기</div>
+          <span class="qi-ver">종목 + 메모</span>
+        </div>
+        <div class="qi-row">
+          <textarea class="qi-input" id="qiInput" rows="2" enterkeyhint="enter"
+            placeholder="예) 레그프레스 40 10회 3셋, 랫풀다운 30 12 3셋, 무릎 통증 없이 진행함"
+            aria-label="수업 한 줄 입력">${esc(QI.text)}</textarea>
+          <button class="qi-mic" id="qiMic" type="button" data-act="qi-mic" aria-label="음성으로 입력" title="음성으로 입력">🎙️</button>
+        </div>
+        <div class="qi-actions">
+          <button class="qi-fill" type="button" data-act="qi-parse">자동 채우기</button>
+          <button class="qi-clear" type="button" data-act="qi-clear">지우기</button>
+        </div>
+        <div class="qi-status" id="qiStatus"></div>
+        <div class="qi-pv" id="qiPreview"></div>
+      </div>
+
       <div class="section-title">종목 <span class="muted small" style="font-weight:600">총 ${d.exercises.length}개</span></div>
       <div id="ex-list">
         ${d.exercises.length ? d.exercises.map((ex, i) => exerciseCard(ex, i, this.lastSetsFor(ex.name, d.date))).join("") : `
@@ -302,6 +328,13 @@ export const Workout = {
         updateVolumeBox(member, d, this);
         return;
       }
+      if (act === "qi-parse") return qiPreview();
+      if (act === "qi-mic") return qiMic();
+      if (act === "qi-clear") return qiClear();
+      if (act === "qi-drop") return qiDrop(Number(btn.dataset.qi));
+      if (act === "qi-cancel") return qiCancelPreview();
+      if (act === "qi-append") return qiApply("append");
+      if (act === "qi-replace") return qiApply("replace");
       if (act === "chip") {
         const ex = d.exercises[idx];
         const si = Number(btn.dataset.si);
@@ -344,6 +377,15 @@ export const Workout = {
         d.exercises[Number(card.dataset.ex)].rir = t.value;
       }
     });
+
+    // 🎙️ 입력창 — 글자는 모듈 상태에 남겨 다시 그려도 유지, 엔터로 바로 채우기
+    const qiIn = $("#qiInput");
+    qiIn?.addEventListener("input", () => { QI.text = qiIn.value; });
+    qiIn?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); qiPreview(); }
+    });
+    if (QI.listening) qiMicState(true);
+    if (QI.items && (QI.items.length || QI.notes)) qiRenderPreview();
 
     mountTimer(this);
   },
@@ -643,3 +685,311 @@ function mountTimer(w) {
 }
 
 function updateVolumeBox() { /* 요약 카드 갱신은 structural rerender에서 처리 */ }
+
+/* ================= 🎙️ 말로 수업 채우기 ================= */
+// 한 줄 문장이나 음성을 quick-parse.js 로 종목·세트 + 수업 메모로 나누고,
+// 미리보기를 확인한 뒤 [이어 붙이기] / [새로 덮어쓰기]로 draft 에 반영한다.
+
+function qiEl(id) { return document.getElementById(id); }
+
+function qiStatus(msg) {
+  const el = qiEl("qiStatus");
+  if (el) el.textContent = msg || "";
+}
+
+// 회원이 예전에 쓴 종목(루틴 포함) — 이름과 부위를 그대로 맞추는 데 쓴다
+function qiCatalog(member) {
+  const out = [];
+  const seen = new Set();
+  const add = (name, part) => {
+    const n = qpNorm(name);
+    if (!n || seen.has(n)) return;
+    seen.add(n);
+    out.push({ name, part: part || "" });
+  };
+  (member?.routines || []).forEach((r) => (r.exercises || []).forEach((e) => add(e.name, e.part)));
+  (member?.sessions || []).forEach((s) => (s.exercises || []).forEach((e) => add(e.name, e.part)));
+  return out;
+}
+
+function qiWeightStr(st) {
+  if (st.w == null || !Number.isFinite(Number(st.w))) return "";
+  const n = Math.round(Number(st.w) * 10) / 10;
+  return st.unit === "핀" ? `${n}핀` : String(n);
+}
+
+// 말하지 않은 횟수·무게는 이 회원의 직전 기록으로 메운다
+function qiResolve(item, date) {
+  const prev = Workout.lastSetsFor(item.name, date);
+  (item.setList || []).forEach((st, i) => {
+    const p = prev?.sets?.[i] || prev?.sets?.[0];
+    if (!p) return;
+    if (st.r == null) {
+      const n = parseInt(String(p.r ?? "").replace(/[^0-9]/g, ""), 10);
+      if (Number.isFinite(n)) st.r = n;
+    }
+    if (st.w == null && !st.bwExplicit) {
+      const pw = String(p.w ?? "").trim();
+      const num = parseFloat(pw.replace(/[^0-9.]/g, ""));
+      if (Number.isFinite(num)) {
+        st.w = num;
+        st.unit = /핀/.test(pw) ? "핀" : "kg";
+        st.bodyweight = false;
+      }
+    }
+  });
+  if (!item.part) item.part = qpGuessPart(item.name) || "하체";
+}
+
+function qiSetsText(it) {
+  const list = it.setList || [];
+  if (!list.length) return "세트 없음";
+  const wtxt = (s) => (s.w == null ? "맨몸" : `${Math.round(Number(s.w) * 10) / 10}${s.unit === "핀" ? "핀" : "kg"}`);
+  const one = list[0];
+  const same = list.every((s) => s.w === one.w && s.r === one.r && s.unit === one.unit);
+  if (same) return `${wtxt(one)} <b>×</b> ${one.r ?? "–"}회 <b>×</b> ${list.length}세트`;
+  return list.map((s, i) => `<span class="qi-dim">${i + 1}</span> ${wtxt(s)}×${s.r ?? "–"}`).join(" · ");
+}
+
+function qiPreview() {
+  const text = String(QI.text || "").trim();
+  if (!text) return qiStatus("말하거나 입력해 주세요. 예) 레그프레스 40 10회 3셋, 무릎 통증 없이 진행");
+  let parsed;
+  try {
+    parsed = parseSession(text, qiCatalog(Workout.member));
+  } catch (err) {
+    return qiStatus("문장을 나누지 못했어요. 새로고침 후 다시 시도해 주세요.");
+  }
+  parsed.items.forEach((it) => qiResolve(it, Workout.draft?.date));
+  QI.items = parsed.items;
+  QI.notes = parsed.notes.join(", ");
+  if (!QI.items.length && !QI.notes) {
+    QI.items = null;
+    qiRenderPreview();
+    return qiStatus("종목과 무게·횟수를 못 찾았어요. 예) \"레그프레스 40 10회 3셋\"");
+  }
+  qiStatus(QI.items.length ? "" : "종목은 못 찾았고 메모 문장만 있어요. 메모만 넣을 수 있습니다.");
+  qiRenderPreview();
+}
+
+function qiRenderPreview() {
+  const box = qiEl("qiPreview");
+  if (!box) return;
+  const items = QI.items || [];
+  const notes = QI.notes || "";
+  if (!items.length && !notes) {
+    box.classList.remove("open");
+    box.innerHTML = "";
+    return;
+  }
+  const inDraft = new Set((Workout.draft?.exercises || []).map((e) => qpNorm(e.name)));
+  const setCount = items.reduce((a, it) => a + (it.setList || []).length, 0);
+  box.innerHTML = `
+    ${items.length ? `<div class="qi-pv-head">종목 <b>${items.length}</b>개 · 세트 <b>${setCount}</b>개</div>` : ""}
+    ${items.map((it, i) => {
+      const dup = inDraft.has(qpNorm(it.name));
+      return `<div class="qi-item">
+      <div class="qi-item-top">
+        <span class="qi-item-name">${i + 1}. ${esc(it.name)}</span>
+        <span class="qi-tag ${dup ? "old" : "new"}">${dup ? "이미 있는 종목" : "새 종목"}</span>
+        <button class="qi-x" type="button" data-act="qi-drop" data-qi="${i}" aria-label="이 종목 빼기">✕</button>
+      </div>
+      <div class="qi-sets">${qiSetsText(it)}</div>
+      <div class="qi-item-foot">
+        <span class="qi-raw">${esc(it.part || "부위?")} · “${esc(it.raw)}”${it.matched ? "" : " · 사전에 없는 이름"}</span>
+      </div>
+    </div>`;
+    }).join("")}
+    <div class="qi-note">
+      <label for="qiNotes">수업 메모로</label>
+      <textarea class="qi-notes" id="qiNotes" rows="2" placeholder="워밍업·통증·자세 코칭은 여기로">${esc(notes)}</textarea>
+    </div>
+    <div class="qi-foot">
+      <button class="qi-apply" type="button" data-act="qi-append">이어 붙이기</button>
+      <button class="qi-replace" type="button" data-act="qi-replace">새로 덮어쓰기</button>
+      <button class="qi-cancel" type="button" data-act="qi-cancel">취소</button>
+    </div>`;
+  box.classList.add("open");
+  const notesEl = qiEl("qiNotes");
+  notesEl?.addEventListener("input", () => { QI.notes = notesEl.value; });
+  setTimeout(() => {
+    const btn = box.querySelector(".qi-apply");
+    const r = btn?.getBoundingClientRect?.();
+    if (r && r.bottom > (window.innerHeight || 800) - 120) {
+      window.scrollBy({ top: r.bottom - (window.innerHeight || 800) + 150, behavior: "smooth" });
+    }
+  }, 60);
+}
+
+function qiDrop(i) {
+  if (!QI.items) return;
+  QI.items.splice(i, 1);
+  if (!QI.items.length && !QI.notes) { qiCancelPreview(); return; }
+  qiStatus(QI.items.length ? "" : "메모 문장만 남았습니다.");
+  qiRenderPreview();
+}
+
+function qiCancelPreview() {
+  QI.items = null;
+  QI.notes = "";
+  const box = qiEl("qiPreview");
+  if (box) { box.classList.remove("open"); box.innerHTML = ""; }
+  qiStatus("");
+}
+
+function qiClear() {
+  QI.text = "";
+  const input = qiEl("qiInput");
+  if (input) input.value = "";
+  qiCancelPreview();
+  qiStopRec();
+}
+
+async function qiApply(mode) {
+  const d = Workout.draft;
+  if (!d) return;
+  const items = QI.items || [];
+  const notesEl = qiEl("qiNotes");
+  const notes = String(notesEl ? notesEl.value : QI.notes || "").trim();
+  if (!items.length && !notes) return toast("채울 내용이 없습니다");
+
+  if (mode === "replace" && items.length) {
+    const hasData = d.exercises.some((e) => (e.sets || []).some((s) => String(s.w ?? "").trim() || String(s.r ?? "").trim()));
+    if (hasData || d.exercises.length) {
+      const ok = await confirmSheet({
+        title: "새로 덮어쓰기",
+        body: `지금 종목 ${d.exercises.length}개를 지우고 방금 말한 ${items.length}개로 바꿉니다.`,
+        ok: "덮어쓰기"
+      });
+      if (!ok) return;
+    }
+  }
+
+  const snap = JSON.parse(JSON.stringify({ exercises: d.exercises, memo: d.memo }));
+  const mkSets = (it) => (it.setList || [])
+    .filter((s) => s.r != null || s.w != null)
+    .map((s) => ({ w: qiWeightStr(s), r: s.r == null ? "" : String(Math.round(Number(s.r))), done: false }));
+
+  let filled = 0, added = 0, merged = 0;
+
+  if (mode === "replace") {
+    const list = [];
+    items.forEach((it) => {
+      const sets = mkSets(it);
+      if (!sets.length) return;
+      list.push(Workout.emptyExercise({ name: it.name, part: it.part || qpGuessPart(it.name) || "하체", sets }));
+      filled += sets.length;
+      added++;
+    });
+    if (list.length) d.exercises = list;
+    if (notes) d.memo = notes;
+  } else {
+    items.forEach((it) => {
+      const sets = mkSets(it);
+      if (!sets.length) return;
+      let ex = d.exercises.find((e) => qpNorm(e.name) === qpNorm(it.name));
+      if (!ex) {
+        ex = Workout.emptyExercise({ name: it.name, part: it.part || qpGuessPart(it.name) || "하체", sets: [] });
+        d.exercises.push(ex);
+        added++;
+      } else merged++;
+      let start = ex.sets.findIndex((s) => !String(s.w ?? "").trim() && !String(s.r ?? "").trim());
+      if (start < 0) start = ex.sets.length;
+      sets.forEach((s, i) => {
+        const k = start + i;
+        if (k >= 12) return;
+        while (ex.sets.length <= k) ex.sets.push({ w: "", r: "", done: false });
+        ex.sets[k] = s;
+        filled++;
+      });
+    });
+    if (notes) d.memo = String(d.memo || "").trim() ? `${String(d.memo).trim()} · ${notes}` : notes;
+  }
+
+  qiReset();
+  Workout.rerender();
+  toast(mode === "replace"
+    ? `방금 말한 종목 ${added}개로 채웠습니다`
+    : `${filled}세트 채움${added ? ` · 새 종목 ${added}개` : ""}${merged ? ` · 기존 ${merged}개에 이어 붙임` : ""}`, {
+    undo: () => { d.exercises = snap.exercises; d.memo = snap.memo; Workout.rerender(); }
+  });
+}
+
+/* ---------- 🎙️ 음성 입력 (Web Speech API) ---------- */
+function qiMicState(on) {
+  const b = qiEl("qiMic");
+  if (!b) return;
+  b.classList.toggle("on", !!on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.textContent = on ? "●" : "🎙️";
+}
+
+function qiMic() {
+  if (QI.listening) {
+    qiStopRec();
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const input = qiEl("qiInput");
+  if (!input) return;
+  if (!SR) {
+    qiMicState(false);
+    return qiStatus("이 브라우저는 음성 인식을 지원하지 않아요. 키보드 마이크(🎙️)로 말씀하시면 똑같이 됩니다.");
+  }
+
+  let base = (input.value || "").trim();
+  if (base && !/[\s,]$/.test(base)) base += " ";
+  let got = false;
+
+  try { QI.rec = new SR(); } catch {
+    return qiStatus("음성 인식을 시작하지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+  }
+  const rec = QI.rec;
+  rec.lang = "ko-KR";
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+
+  rec.onstart = () => {
+    QI.listening = true;
+    qiMicState(true);
+    qiStatus("듣는 중… 다 말하면 자동으로 정리해요");
+  };
+  rec.onresult = (ev) => {
+    got = true;
+    let fin = "", tmp = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      const t = (r && r[0] && r[0].transcript) ? r[0].transcript : "";
+      if (r.isFinal) fin += t; else tmp += t;
+    }
+    if (fin) base = (base + fin).replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ");
+    input.value = (base + tmp).replace(/\s+/g, " ");
+    QI.text = input.value;
+    if (tmp) qiStatus("듣는 중… " + tmp);
+  };
+  rec.onerror = (ev) => {
+    const err = (ev && ev.error) || "";
+    if (err === "aborted") return;
+    if (err === "no-speech") qiStatus("소리가 안 들렸어요. 🎙️를 다시 눌러 주세요.");
+    else if (err === "not-allowed" || err === "service-not-allowed") qiStatus("마이크 권한이 막혀 있어요. 주소창의 🔒 → 마이크 '허용' 후 다시 눌러 주세요. 키보드 마이크(🎙️)도 됩니다.");
+    else if (err === "network") qiStatus("음성 인식 서버에 연결하지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+    else if (err === "audio-capture") qiStatus("마이크를 찾지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+    else qiStatus("음성 인식이 안 됐어요(" + err + "). 키보드 마이크(🎙️)로 말씀해 주세요.");
+  };
+  rec.onend = () => {
+    QI.listening = false;
+    qiMicState(false);
+    const v = (input.value || "").trim();
+    if (v && got) { qiStatus(""); qiPreview(); }
+    else if (!v) qiStatus("아무 말도 안 들렸어요. 🎙️를 다시 눌러 주세요.");
+  };
+
+  try {
+    rec.start();
+  } catch {
+    QI.listening = false;
+    qiMicState(false);
+    qiStatus("음성 인식을 시작하지 못했어요. 키보드 마이크(🎙️)로 말씀해 주세요.");
+  }
+}
