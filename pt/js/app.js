@@ -4,7 +4,7 @@ import { Store, Pin, Cloud } from "./store.js";
 import { Workout } from "./workout.js?v=149";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
 import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=151";
-import { renderAI, mountAI } from "./ai.js";
+import { renderAI, mountAI } from "./ai.js?v=151";
 import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=146";
 
 const VERSION = "1.5.8";

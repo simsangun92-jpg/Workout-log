@@ -5,8 +5,8 @@ import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
 import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=151";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=151";
 import { renewalInfo, renewalLabel } from "./renewal.js?v=146";
 import { openShareCard } from "./sharecard.js?v=146";
 
