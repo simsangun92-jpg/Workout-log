@@ -576,8 +576,8 @@ export function renderBodyForm(member, logId) {
 /* 사진을 카메라로 찍을지 갤러리에서 고를지 선택하는 시트.
    다른 시트(회원 화면 업로드) 위에도 겹쳐 뜨도록 별도 루트(#pick-root)를 쓴다. */
 function pickPhotoSource(title, onPick) {
-  const root = document.getElementById("pick-root");
-  if (!root) return;
+  let root = document.getElementById("pick-root");
+  if (!root) { root = document.createElement("div"); root.id = "pick-root"; document.body.appendChild(root); }
   const prevOverflow = document.body.style.overflow;
   root.innerHTML = `<div class="sheet-back pick-back"><div class="sheet" role="dialog" aria-modal="true">
     <div class="sheet-grip"></div>
