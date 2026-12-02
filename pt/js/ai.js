@@ -8,7 +8,7 @@ import { Store, Cloud, Pin } from "./store.js";
 import { Workout } from "./workout.js";
 import { topBar } from "./ui.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
-import { WEIGHT_CHIP, isWeightChip, weightDietContext, weightDietPrompt, prettyWeightReply } from "./weight-ai.js?v=154";
+import { WEIGHT_CHIP, isWeightChip, weightDietContext, weightDietPrompt, prettyWeightReply } from "./weight-ai.js?v=155";
 
 /* 대화 저장 키 — 전체 AI 탭과 회원별 AI 탭을 분리한다 */
 const SS_GLOBAL = "ptlog_ai_chat_global";

@@ -5,7 +5,7 @@
  *    「📋 카톡 복사」·「💾 몸 기록에 저장」을 제공한다.
  *  · 전날 식단 사진이 있으면 URL 을 images 로 함께 보낸다(Edge Function 이 사진을 읽는 경우).
  */
-import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, todayISO } from "./util.js";
+import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressImage, pickPhotoSource, todayISO } from "./util.js";
 import { Store, Cloud, Pin } from "./store.js";
 
 export const WEIGHT_CHIP = "전날 식단·오늘 체중 비교 피드백";
@@ -98,7 +98,9 @@ export function weightDietContext(member, date, foodNote = "", opts = {}) {
   const { base, prev, days } = pair;
   const logs = weightLogs(member);
   const idx = logs.findIndex((l) => String(l.date) === String(base.date));
-  const images = [];
+  // 트레이너가 이 창에서 방금 올린 사진이 있으면 가장 최근 식단이므로 앞에 둔다.
+  const extra = (Array.isArray(opts.extraImages) ? opts.extraImages : []).filter((u) => typeof u === "string" && u);
+  const images = [...extra];
   for (const u of photoList(prev, "diet")) if (u && !images.includes(u)) images.push(u);
   for (const l of (member?.bodyLogs || [])) {
     if (images.length >= 3) break;
@@ -138,10 +140,13 @@ export function weightDietContext(member, date, foodNote = "", opts = {}) {
     recent_weights: logs.slice(Math.max(0, idx - 6), idx + 1).map((l) => ({ date: l.date, weight: num(l.weight) })),
     recent_food: recentFood(member, base.date),
     trainer_food_note: String(foodNote || "").trim().slice(0, 300),
+    trainer_photo_count: extra.length,
     diet_photo_urls: images.slice(0, 3),
-    image_note: images.length
-      ? "식단 사진이 images 로 함께 전송된다. 사진이 모델에 보이면 음식을 읽고, 보이지 않으면 '사진 내용은 확인할 수 없다'고 밝힌다."
-      : "식단 사진 없음",
+    image_note: extra.length
+      ? `트레이너가 방금 올린 식단 사진 ${extra.length}장이 images 앞쪽에 온다. 사진 속 음식을 직접 읽어 분석에 반영하고, 못 읽으면 그렇다고 밝힌다.`
+      : images.length
+        ? "식단 사진이 images 로 함께 전송된다. 사진이 모델에 보이면 음식을 읽고, 보이지 않으면 '사진 내용은 확인할 수 없다'고 밝힌다."
+        : "식단 사진 없음",
     today: todayISO(),
   };
 }
@@ -165,8 +170,8 @@ export function prettyWeightReply(text) {
 }
 
 /** AI 탭 칩 → 실제로 보낼 요청문 */
-export function weightDietPrompt(member, date, foodNote = "") {
-  const ctx = weightDietContext(member, date, foodNote);
+export function weightDietPrompt(member, date, foodNote = "", opts = {}) {
+  const ctx = weightDietContext(member, date, foodNote, opts);
   if (!ctx) return "";
   const { base, prev, delta, days } = ctx;
   const dtxt = [
@@ -175,11 +180,12 @@ export function weightDietPrompt(member, date, foodNote = "") {
     delta.fatKg != null ? `체지방 ${delta.fatKg > 0 ? "+" : ""}${fmt1(delta.fatKg)}kg` : "",
   ].filter(Boolean).join(" · ");
   const food = [];
+  if (ctx.trainer_photo_count) food.push(`트레이너가 방금 올린 식단 사진 ${ctx.trainer_photo_count}장(첨부 · 가장 최근 식단)`);
   if (ctx.prev.memo) food.push(`직전 기록 메모: "${ctx.prev.memo}"`);
   if (ctx.prev.diet_photos) food.push(`직전 기록 식단 사진 ${ctx.prev.diet_photos}장(첨부)`);
   for (const f of ctx.recent_food) if (f.date !== prev.date) food.push(`${fmtDate(f.date)} 메모: "${f.memo}"${f.diet_photos ? ` (식단 사진 ${f.diet_photos}장)` : ""}`);
   if (foodNote) food.push(`트레이너가 적은 음식: "${foodNote}"`);
-  if (!food.length) food.push("식단 기록 없음");
+  if (!food.length) food.push(ctx.diet_photo_urls?.length ? `식단 사진 ${ctx.diet_photo_urls.length}장(첨부)` : "식단 기록 없음");
   return `[전날 식단 → 오늘 체중 AI 피드백]
 회원: ${member.name} · ${member.tag || "PT"} · 목표: ${String(member.goal || "기록 없음").slice(0, 120)}
 오늘 기록: ${fmtDate(base.date)} 체중 ${fmt1(base.weight)}kg${base.smm != null ? ` / 골격근 ${fmt1(base.smm)}kg` : ""}${base.fatKg != null ? ` / 체지방 ${fmt1(base.fatKg)}kg` : ""}
@@ -188,7 +194,7 @@ export function weightDietPrompt(member, date, foodNote = "") {
 전날 식단: ${food.join(" / ")}
 최근 체중: ${ctx.recent_weights.map((w) => `${String(w.date).slice(5)} ${fmt1(w.weight)}`).join(", ")}
 요청: 정확히 3줄로만 답해. 첫 줄은 '① 변화 요약 — ', 둘째 줄은 '② 원인 분석 — ', 셋째 줄은 '③ 오늘 코칭 팁 — ' 로 시작해. 인사말·맺음말·다른 줄은 넣지 마.
-②에는 전날 음식의 탄수화물·나트륨·수분·열량·식사 시간 중 데이터에서 짚을 수 있는 것만 써. 식단 정보가 없으면 "식단 기록이 없어 추정"이라고 밝혀라. 하루 체중은 수분·염분·글리코겐으로 0.5~1.5kg 흔들린다는 점을 감안해 단정하지 마.
+②에는 전날 음식의 탄수화물·나트륨·수분·열량·식사 시간 중 데이터에서 짚을 수 있는 것만 써. 사진이 첨부되어 있으면 사진에서 실제로 보이는 음식만 읽어 "사진 속 …"처럼 근거를 밝혀 반영하고, 못 읽었으면 읽지 못했다고 밝혀라. 식단 정보가 전혀 없으면 "식단 기록이 없어 추정"이라고 밝혀라. 하루 체중은 수분·염분·글리코겐으로 0.5~1.5kg 흔들린다는 점을 감안해 단정하지 마.
 ③은 트레이너가 회원에게 카톡으로 그대로 보낼 수 있는 존댓말 2~3문장.
 특이사항 제안(actions)은 비워 둬.`;
 }
@@ -243,16 +249,19 @@ export function weightAiHtml(member, log, isLatest) {
 }
 
 /* ---------------- 실행 ---------------- */
-export async function askWeightFeedback(member, date, foodNote = "", rerender) {
+export async function askWeightFeedback(member, date, foodNote = "", rerender, extraImages = []) {
   const m = Store.get(member.id) || member;
   const pair = comparePair(m, date);
   if (!pair) return toast("직전 체중 기록이 없어 비교할 수 없습니다");
   const k = keyOf(member.id, date);
   if (LOADING.has(k)) return;
+  const photos = (Array.isArray(extraImages) ? extraImages : []).filter(Boolean).slice(0, 3);
   LOADING.add(k);
   rerender?.();
   try {
     if (!Cloud.configured) throw new Error("클라우드 연결이 없습니다. 설정에서 Supabase를 연결해 주세요.");
+    const opts = { extraImages: photos };
+    const wd = weightDietContext(m, date, foodNote, opts);
     const context = {
       today: todayISO(),
       focus_member: m.name,
@@ -260,10 +269,10 @@ export async function askWeightFeedback(member, date, foodNote = "", rerender) {
         base: { date: pair.base.date, weight: num(pair.base.weight), smm: num(pair.base.smm), fat_kg: num(pair.base.fatKg), memo: String(pair.base.memo || "").slice(0, 200) },
         prev: { date: pair.prev.date, weight: num(pair.prev.weight), smm: num(pair.prev.smm), fat_kg: num(pair.prev.fatKg), memo: String(pair.prev.memo || "").slice(0, 200) },
       },
-      weight_diet: weightDietContext(m, date, foodNote),
+      weight_diet: wd,
     };
-    const prompt = weightDietPrompt(m, date, foodNote);
-    const images = (context.weight_diet?.diet_photo_urls || []);
+    const prompt = weightDietPrompt(m, date, foodNote, opts);
+    const images = (wd?.diet_photo_urls || []);
     const res = await fetch(`${Cloud.url}/functions/v1/pt-ai-assistant`, {
       method: "POST",
       headers: {
@@ -288,6 +297,7 @@ export async function askWeightFeedback(member, date, foodNote = "", rerender) {
       prevWeight: num(pair.prev.weight),
       baseWeight: num(pair.base.weight),
       food: foodNote || "",
+      photos: photos.length,
       saved: false,
     });
     toast("AI 피드백을 받았습니다");
@@ -308,17 +318,13 @@ function errorText(data, status) {
   return `요청 실패${status ? ` (${status})` : ""}: ${data?.detail || data?.error || "알 수 없는 오류"}`;
 }
 
-/** 버튼 클릭 → (식단 흔적이 없으면 한 줄 입력 시트) → 분석 */
+/** 버튼 클릭 → 사진·한 줄 입력 시트 → 분석 */
 export function openWeightFeedback(member, date, rerender) {
   const m = Store.get(member.id) || member;
   const pair = comparePair(m, date);
   if (!pair) return toast("직전 체중 기록이 없어 비교할 수 없습니다");
   const saved = cacheGet(m.id, date);
-  if (saved) return openFoodSheet(m, date, rerender, saved.food || "");
-  const food = recentFood(m, pair.base.date);
-  const hasFood = food.some((f) => f.memo || f.diet_photos);
-  if (hasFood) return askWeightFeedback(m, date, "", rerender);
-  return openFoodSheet(m, date, rerender, "");
+  return openFoodSheet(m, date, rerender, saved?.food || "");
 }
 
 function sheetCmp(member, date) {
@@ -334,38 +340,90 @@ function sheetCmp(member, date) {
   if (num(base.smm) != null || num(base.fatKg) != null) {
     rows.push(`<div class="wai-row"><span>오늘 골격근 / 체지방</span><b>${base.smm != null ? fmt1(base.smm) + "kg" : "–"} / ${base.fatKg != null ? fmt1(base.fatKg) + "kg" : "–"}</b></div>`);
   }
-  const photos = [...photoList(prev, "diet"), ...photoList(base, "diet")].slice(0, 3);
   return `<div class="wai-sheet-cmp">
       ${rows.join("")}
       <div class="wai-row"><span>변화</span><b class="${d != null && d < 0 ? "blue" : d != null && d > 0 ? "warn" : ""}">${dTxt || "–"}${days > 1 ? ` · ${days}일 간격` : ""}</b></div>
-      ${photos.length ? `<div class="thumb-strip mt6">${photos.map((u) => `<img src="${esc(u)}" alt="식단" loading="lazy">`).join("")}</div>` : ""}
     </div>`;
 }
 
 function openFoodSheet(member, date, rerender, prefill = "") {
   const pair = comparePair(member, date);
   if (!pair) return;
+  // 전날 기록에 이미 있는 식단 사진(최대 3장)은 미리보기로 보여 주고 함께 보낸다.
+  const existing = [];
+  for (const u of [...photoList(pair.prev, "diet"), ...photoList(pair.base, "diet")]) {
+    if (u && !existing.includes(u)) existing.push(u);
+  }
+  const shown = existing.slice(0, 3);
+  const picked = [];
   openSheet(`<h3>🤖 체중·식단 AI 피드백</h3>
-    <p class="sub">직전 체중 기록과 비교해 전날 식단이 오늘 체중에 준 영향을 분석합니다.</p>
+    <p class="sub">전날 체중과 비교해 식단이 오늘 체중에 준 영향을 분석합니다. 사진만 넣고 눌러도 됩니다.</p>
     ${sheetCmp(member, date)}
+    <div class="field mt10">
+      <label>식단 사진 <span class="tiny dim">최대 3장</span></label>
+      <div class="photo-row" id="waiPhotos">
+        ${shown.map((u) => `<div class="photo-thumb"><img src="${esc(u)}" alt=""><span class="photo-cap">전날 기록</span></div>`).join("")}
+        <button type="button" class="photo-add" id="waiAdd"><span>＋</span>사진 추가</button>
+      </div>
+      <input type="file" accept="image/*" capture="environment" hidden id="waiCam">
+      <input type="file" accept="image/*" multiple hidden id="waiGal">
+      <p class="hint">＋ 사진 추가 → 카메라로 찍거나 갤러리에서 고르면 AI가 음식을 직접 읽습니다.${shown.length ? ` 전날 기록 사진 ${shown.length}장도 함께 보냅니다.` : ""}</p>
+    </div>
     <div class="field mt10"><label>전날 먹은 음식 한 줄 (선택)</label>
       <textarea class="input" id="waiFood" rows="3" placeholder="예) 저녁 떡볶이 + 아메리카노 2잔, 밤 11시 라면">${esc(prefill)}</textarea>
     </div>
-    <p class="hint">식단 사진·메모가 있으면 함께 보냅니다. 비워 두고 바로 분석해도 됩니다.</p>
     <div class="btn-row mt10">
       <button class="btn" data-cancel>취소</button>
       <button class="btn primary" data-run>AI 피드백 받기</button>
     </div>`, {
     onMount(sheet) {
       const input = sheet.querySelector("#waiFood");
+      const row = sheet.querySelector("#waiPhotos");
+      const add = sheet.querySelector("#waiAdd");
+      const cam = sheet.querySelector("#waiCam");
+      const gal = sheet.querySelector("#waiGal");
       const run = sheet.querySelector("[data-run]");
-      setTimeout(() => input?.focus(), 120);
-      sheet.querySelector("[data-cancel]").onclick = () => closeSheet();
+      const paint = () => {
+        row.querySelectorAll(".photo-thumb.new").forEach((n) => n.remove());
+        const frag = document.createDocumentFragment();
+        picked.forEach((u, i) => {
+          const d = document.createElement("div");
+          d.className = "photo-thumb new";
+          d.innerHTML = `<img src="${esc(u)}" alt=""><button type="button" class="photo-del" data-wai-del="${i}" aria-label="사진 빼기">×</button>`;
+          frag.appendChild(d);
+        });
+        row.insertBefore(frag, add);
+        add.style.display = picked.length >= 3 ? "none" : "";
+      };
+      row.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-wai-del]");
+        if (!b) return;
+        e.stopPropagation();
+        picked.splice(Number(b.dataset.waiDel), 1);
+        paint();
+      });
+      add.onclick = (e) => {
+        e.preventDefault();
+        pickPhotoSource("식단 사진 추가", (src) => (src === "camera" ? cam : gal).click());
+      };
+      const onFiles = async (inp) => {
+        const files = [...(inp.files || [])];
+        inp.value = "";
+        for (const file of files) {
+          if (picked.length >= 3) { toast("사진은 최대 3장까지 넣을 수 있습니다"); break; }
+          try { picked.push(await compressImage(file, { max: 1400, quality: 0.8 })); }
+          catch (err) { toast(err.message || "사진을 읽지 못했습니다"); }
+        }
+        paint();
+      };
+      cam.onchange = () => onFiles(cam);
+      gal.onchange = () => onFiles(gal);
       run.onclick = () => {
         const v = input?.value || "";
         closeSheet();
-        askWeightFeedback(member, date, v, rerender);
+        askWeightFeedback(member, date, v, rerender, [...picked]);
       };
+      sheet.querySelector("[data-cancel]").onclick = () => closeSheet();
     },
   });
 }
