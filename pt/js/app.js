@@ -3,11 +3,11 @@ import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDa
 import { Store, Pin, Cloud } from "./store.js";
 import { Workout } from "./workout.js";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
-import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=143";
+import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=144";
 import { renderAI, mountAI } from "./ai.js";
 import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js";
 
-const VERSION = "1.5.1";
+const VERSION = "1.5.2";
 let gateUnlocked = false;
 let syncStop = null;
 let lastZone = "today"; // 홈 마지막 구역 (회원 상세에서 돌아올 때 그 구역으로)

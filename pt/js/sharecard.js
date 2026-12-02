@@ -151,18 +151,19 @@ function drawWeightCard(ctx, m) {
   const first = s[0], last = s[s.length - 1];
   const weeks = weeksBetween(first.date, last.date);
   const delta = Math.round((last.w - first.w) * 10) / 10;
+  const w1txt = `${first.w.toFixed(1)}kg`, w2txt = `${last.w.toFixed(1)}kg`;
 
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
   header(ctx, `${weeks}주 체중 변화`, "회원");
 
   /* 헤드라인: 시작 → 끝 (숫자는 크게) */
   ctx.textBaseline = "alphabetic";
-  txt(ctx, `${kg(first.w)}kg`, PAD, 252, { size: 88, weight: 800, color: C.white });
-  const w1 = ctx.measureText(`${kg(first.w)}kg`).width;
+  txt(ctx, w1txt, PAD, 252, { size: 88, weight: 800, color: C.white });
+  const w1 = ctx.measureText(w1txt).width;
   txt(ctx, "→", PAD + w1 + 26, 246, { size: 64, weight: 700, color: C.white });
-  txt(ctx, `${kg(last.w)}kg`, PAD + w1 + 120, 252, { size: 88, weight: 800, color: C.orange });
+  txt(ctx, w2txt, PAD + w1 + 130, 252, { size: 88, weight: 800, color: C.orange });
 
-  const deltaTxt = `${delta > 0 ? "+" : ""}${kg(delta)}kg · ${weeks}주`;
+  const deltaTxt = `${delta > 0 ? "+" : ""}${delta.toFixed(1)}kg · ${weeks}주`;
   txt(ctx, deltaTxt, PAD, 312, { size: 40, weight: 700, color: C.gray });
 
   /* 패널 + 꺾은선 */
@@ -208,9 +209,9 @@ function drawWeightCard(ctx, m) {
   const grayLine = delta < -0.3
     ? `급하게 빠지지 않았습니다. ${weeks}주 동안 천천히, 대신 계속.`
     : `${weeks}주 동안 흔들리지 않고 이어 온 기록입니다.`;
-  const y1 = wrapText(ctx, line1, PAD, 940, W - PAD * 2, 44, 700, C.white, 60);
+  const y1 = wrapText(ctx, line1, PAD, 962, W - PAD * 2, 44, 700, C.white, 60);
   const y2 = wrapText(ctx, line2, PAD, y1 + 60, W - PAD * 2, 44, 700, C.white, 60);
-  wrapText(ctx, grayLine, PAD, Math.max(1122, y2 + 58), W - PAD * 2, 33, 600, C.gray, 46);
+  wrapText(ctx, grayLine, PAD, Math.max(1146, y2 + 58), W - PAD * 2, 33, 600, C.gray, 46);
 
   /* 골격근·체지방 — 값이 있는 것만 */
   const pairs = metricPairs(m);
@@ -221,7 +222,7 @@ function drawWeightCard(ctx, m) {
       pairs.pop();
       line = pairs.join("   ·   ");
     }
-    txt(ctx, line, PAD, 1180, { size: 30, weight: 700, color: C.gray });
+    txt(ctx, line, PAD, 1184, { size: 30, weight: 700, color: C.gray });
   }
 
   footer(ctx);
