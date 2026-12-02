@@ -573,13 +573,40 @@ export function renderBodyForm(member, logId) {
   </div>`;
 }
 
+/* 사진을 카메라로 찍을지 갤러리에서 고를지 선택하는 시트.
+   다른 시트(회원 화면 업로드) 위에도 겹쳐 뜨도록 별도 루트(#pick-root)를 쓴다. */
+function pickPhotoSource(title, onPick) {
+  const root = document.getElementById("pick-root");
+  if (!root) return;
+  const prevOverflow = document.body.style.overflow;
+  root.innerHTML = `<div class="sheet-back pick-back"><div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-grip"></div>
+    <h3>${esc(title)}</h3>
+    <p class="sub">사진을 어떻게 가져올까요?</p>
+    <div class="pick-grid">
+      <button type="button" class="pick-card" data-src="camera"><span class="em">📷</span><b>카메라로 찍기</b><span class="tiny">지금 바로 촬영</span></button>
+      <button type="button" class="pick-card" data-src="gallery"><span class="em">🖼️</span><b>갤러리에서 고르기</b><span class="tiny">저장된 사진에서 선택</span></button>
+    </div>
+    <button type="button" class="btn block ghost mt10" data-pick-cancel>취소</button>
+  </div></div>`;
+  const back = root.querySelector(".sheet-back");
+  const close = () => { root.innerHTML = ""; document.body.style.overflow = prevOverflow; };
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  root.querySelector("[data-pick-cancel]").onclick = close;
+  root.querySelectorAll("[data-src]").forEach((b) => {
+    b.onclick = () => { const src = b.dataset.src; close(); onPick(src); };
+  });
+  document.body.style.overflow = "hidden";
+}
+
 function photoField(kind, label) {
   return `<div class="field">
     <label>${esc(label)}</label>
     <div class="photo-row" data-photos="${kind}">
       ${PhotoState[kind].map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" alt=""><button class="photo-del" data-del-photo="${kind}" data-i="${i}">×</button></div>`).join("")}
-      <button type="button" class="photo-add" data-pick="${kind}" aria-label="${esc(label)} 추가"><span>＋</span>추가</button>
-      <input type="file" accept="image/*" capture="environment" hidden data-file="${kind}" aria-label="${esc(label)} 파일 선택">
+      <button type="button" class="photo-add" data-pick="${kind}" data-label="${esc(label)}" aria-label="${esc(label)} 추가"><span>＋</span>추가</button>
+      <input type="file" accept="image/*" capture="environment" hidden data-file="${kind}" data-src="camera" aria-label="${esc(label)} 촬영">
+      <input type="file" accept="image/*" multiple hidden data-file="${kind}" data-src="gallery" aria-label="${esc(label)} 갤러리에서 고르기">
     </div>
   </div>`;
 }
@@ -610,20 +637,25 @@ export function mountBodyForm(member, logId, rerender) {
   $$("[data-file]").forEach((inp) => {
     inp.addEventListener("change", async () => {
       const kind = inp.dataset.file;
-      const file = inp.files?.[0];
-      if (!file) return;
-      try {
-        const dataUrl = await compressImage(file, { max: 1400, quality: 0.82 });
-        PhotoState[kind].push(dataUrl);
-        repaintPhotos(kind);
-      } catch (e) { toast(e.message); }
+      const files = [...(inp.files || [])];
+      if (!files.length) { inp.value = ""; return; }
+      for (const file of files) {
+        try {
+          const dataUrl = await compressImage(file, { max: 1400, quality: 0.82 });
+          PhotoState[kind].push(dataUrl);
+        } catch (e) { toast(e.message); }
+      }
+      repaintPhotos(kind);
       inp.value = "";
     });
   });
   document.querySelectorAll("[data-pick]").forEach((b) => {
     b.onclick = (e) => {
       e.preventDefault();
-      document.querySelector(`input[data-file="${b.dataset.pick}"]`)?.click();
+      const kind = b.dataset.pick;
+      pickPhotoSource(b.dataset.label || "사진 추가", (src) => {
+        document.querySelector(`input[data-file="${kind}"][data-src="${src}"]`)?.click();
+      });
     };
   });
   const root = $("#view");
@@ -880,31 +912,50 @@ function portalUploadSheet(m, code, rerender) {
     <div class="field"><label>체중</label><div class="input-group"><input class="input" id="pWeight" inputmode="decimal" placeholder="예) 62.4"><span class="unit">kg</span></div></div>
     <div class="field"><label>사진</label>
       <div class="photo-row" id="pPhotos">
-        <button type="button" class="photo-add" data-pickp="pFileBody" aria-label="몸 사진 추가"><span>＋</span>몸</button>
-        <button type="button" class="photo-add" data-pickp="pFileInbody" aria-label="인바디 사진 추가"><span>＋</span>인바디</button>
-        <button type="button" class="photo-add" data-pickp="pFileDiet" aria-label="식단 사진 추가"><span>＋</span>식단</button>
-        <input type="file" accept="image/*" capture="environment" hidden id="pFileBody">
-        <input type="file" accept="image/*" hidden id="pFileInbody">
-        <input type="file" accept="image/*" hidden id="pFileDiet">
+        <button type="button" class="photo-add" data-pickp="body" aria-label="몸 사진 추가"><span>＋</span>몸</button>
+        <button type="button" class="photo-add" data-pickp="inbody" aria-label="인바디 사진 추가"><span>＋</span>인바디</button>
+        <button type="button" class="photo-add" data-pickp="diet" aria-label="식단 사진 추가"><span>＋</span>식단</button>
+        <input type="file" accept="image/*" capture="environment" hidden data-pfile="body:camera">
+        <input type="file" accept="image/*" multiple hidden data-pfile="body:gallery">
+        <input type="file" accept="image/*" capture="environment" hidden data-pfile="inbody:camera">
+        <input type="file" accept="image/*" multiple hidden data-pfile="inbody:gallery">
+        <input type="file" accept="image/*" capture="environment" hidden data-pfile="diet:camera">
+        <input type="file" accept="image/*" multiple hidden data-pfile="diet:gallery">
       </div>
     </div>
     <div class="field"><label>한마디 (선택)</label><input class="input" id="pMemo" placeholder="예) 야식 참았어요!"></div>
     <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>올리기</button></div>`, {
     onMount(sheet) {
-      const bind = (id, kind) => sheet.querySelector(id).addEventListener("change", async (ev) => {
-        const f = ev.target.files?.[0]; if (!f) return;
-        try {
-          const url = await compressImage(f, { max: 1400, quality: 0.8 });
-          P[kind].push(url);
-          const t = document.createElement("div");
-          t.className = "photo-thumb";
-          t.innerHTML = `<img src="${url}" alt="">`;
-          sheet.querySelector("#pPhotos").appendChild(t);
-        } catch (err) { toast(err.message); }
+      const addThumb = (kind, url) => {
+        const t = document.createElement("div");
+        t.className = "photo-thumb";
+        t.innerHTML = `<img src="${url}" alt="">`;
+        const row = sheet.querySelector("#pPhotos");
+        row.insertBefore(t, row.querySelector(".photo-add"));
+      };
+      sheet.querySelectorAll("[data-pfile]").forEach((inp) => {
+        const kind = inp.dataset.pfile.split(":")[0];
+        inp.addEventListener("change", async (ev) => {
+          const files = [...(ev.target.files || [])];
+          if (!files.length) return;
+          for (const f of files) {
+            try {
+              const url = await compressImage(f, { max: 1400, quality: 0.8 });
+              P[kind].push(url);
+              addThumb(kind, url);
+            } catch (err) { toast(err.message); }
+          }
+          inp.value = "";
+        });
       });
-      bind("#pFileBody", "body"); bind("#pFileInbody", "inbody"); bind("#pFileDiet", "diet");
+      const KIND_LABEL = { body: "몸 사진 추가", inbody: "인바디 사진 추가", diet: "식단 사진 추가" };
       sheet.querySelectorAll("[data-pickp]").forEach((b) => {
-        b.onclick = () => sheet.querySelector(`#${b.dataset.pickp}`).click();
+        b.onclick = () => {
+          const kind = b.dataset.pickp;
+          pickPhotoSource(KIND_LABEL[kind] || "사진 추가", (src) => {
+            sheet.querySelector(`[data-pfile="${kind}:${src}"]`)?.click();
+          });
+        };
       });
       sheet.querySelector("[data-cancel]").onclick = closeSheet;
       sheet.querySelector("[data-ok]").onclick = async () => {
