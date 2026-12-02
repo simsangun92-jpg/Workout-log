@@ -6,6 +6,7 @@ import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
 import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js";
 import { renewalInfo, renewalLabel } from "./renewal.js?v=146";
 import { openShareCard } from "./sharecard.js?v=146";
 
@@ -218,6 +219,7 @@ function bodyTab(m) {
             ${l.feedback ? `<div class="memo feedback"><div class="who">TRAINER</div>${esc(l.feedback)}</div>` : ""}
             ${photos.length ? `<div class="thumb-strip">${photos.map((p) => `<img src="${esc(p.url)}" alt="${esc(p.k)}" loading="lazy">`).join("")}</div>` : ""}
           </div>
+          ${weightAiHtml(m, l, l === logs[0])}
         </div>`;
       }).join("")}
     </div>`;
@@ -374,6 +376,9 @@ export function mountMemberDetail(member, tab, rerender) {
     const b = e.target.closest("[data-act]");
     if (!b) return;
     const act = b.dataset.act;
+    if (act === "wai-open") { e.stopPropagation(); return openWeightFeedback(m, b.dataset.date, rerender); }
+    if (act === "wai-copy") { e.stopPropagation(); return copyWeightFeedback(m, b.dataset.date); }
+    if (act === "wai-save") { e.stopPropagation(); return saveWeightFeedback(m, b.dataset.date, rerender); }
     if (act === "share") return shareSheet(m);
     if (act === "share-card") return openShareCard(m);
     if (act === "copy-link") {

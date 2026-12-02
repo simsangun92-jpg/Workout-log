@@ -8,6 +8,7 @@ import { Store, Cloud, Pin } from "./store.js";
 import { Workout } from "./workout.js";
 import { topBar } from "./ui.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
+import { WEIGHT_CHIP, isWeightChip, weightDietContext, weightDietPrompt } from "./weight-ai.js";
 
 /* 대화 저장 키 — 전체 AI 탭과 회원별 AI 탭을 분리한다 */
 const SS_GLOBAL = "ptlog_ai_chat_global";
@@ -16,6 +17,7 @@ const ssMember = (id) => `ptlog_ai_chat_member_${id}`;
 const KEEP = 40;
 
 const CHIPS = [
+  WEIGHT_CHIP,
   "오늘 남은 수업이랑 특이사항 정리해줘",
   "이 회원 다음 루틴 추천해줘",
   "체중·인바디 변화 분석해줘",
@@ -24,6 +26,7 @@ const CHIPS = [
 
 /* 회원 상세 안 🤖 AI 탭 전용 — 그 회원 중심 질문 */
 const MEMBER_CHIPS = [
+  WEIGHT_CHIP,
   "다음 루틴 추천해줘",
   "체중·인바디 변화 요약해줘",
   "최근 수업·볼륨 정리해줘",
@@ -281,15 +284,34 @@ export function mountAI(selId, rerender, opts = {}) {
   async function send(text) {
     const t = String(text || "").trim();
     if (!t || typing) return;
+    const member = locked ? (Store.get(locked.id) || locked) : (selEl?.value ? Store.get(selEl.value) : null);
+    const wantWeight = isWeightChip(t);
+    if (wantWeight && !member) {
+      toast("먼저 위에서 회원을 선택해 주세요");
+      selEl?.focus();
+      return;
+    }
+    if (wantWeight && !weightDietContext(member)) {
+      toast("이 회원은 비교할 체중 기록이 2건 이상 필요합니다");
+      return;
+    }
     const chat = loadChat(key);
     chat.messages.push({ role: "user", text: t });
     saveChat(key, chat);
     if (input) { input.value = ""; input.style.height = "auto"; }
     typing = true;
     paint();
-    const member = locked ? (Store.get(locked.id) || locked) : (selEl?.value ? Store.get(selEl.value) : null);
     try {
       if (!Cloud.configured) throw new Error("클라우드 연결이 없습니다. 설정에서 Supabase를 연결해 주세요.");
+      const context = buildContext(member);
+      let msgs = chat.messages.map((m) => ({ role: m.role, text: m.text }));
+      let images = [];
+      if (wantWeight) {
+        context.weight_diet = weightDietContext(member);
+        images = context.weight_diet?.diet_photo_urls || [];
+        const prompt = weightDietPrompt(member);
+        if (prompt) msgs = [...msgs.slice(0, -1), { role: "user", text: prompt }];
+      }
       const res = await fetch(`${Cloud.url}/functions/v1/pt-ai-assistant`, {
         method: "POST",
         headers: {
@@ -299,8 +321,9 @@ export function mountAI(selId, rerender, opts = {}) {
         },
         body: JSON.stringify({
           pin: Pin.get(),
-          messages: chat.messages.map((m) => ({ role: m.role, text: m.text })),
-          context: buildContext(member),
+          messages: msgs,
+          context,
+          images,
         }),
       });
       const data = await res.json().catch(() => ({}));
