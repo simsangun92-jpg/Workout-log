@@ -1,0 +1,923 @@
+/* member.js — 회원 상세(요약·몸기록·수업·수업 흐름·루틴) / 몸 기록 입력 / 회원 공유 화면 */
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode } from "./util.js";
+import { Store, Pin, Cloud } from "./store.js";
+import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
+import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
+import { Workout, PARTS, partGroup } from "./workout.js";
+import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
+
+const METRICS = [
+  { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
+  { key: "smm", label: "골격근량", unit: "kg", digits: 1, color: "#22c55e" },
+  { key: "fatKg", label: "체지방량", unit: "kg", digits: 1, color: "#38bdf8" },
+  { key: "fatPct", label: "체지방률", unit: "%", digits: 1, color: "#a78bfa" }
+];
+
+const val = (log, k) => {
+  const v = log?.[k];
+  return v === null || v === undefined || v === "" ? null : Number(v);
+};
+
+function seriesOf(member, key) {
+  return (member.bodyLogs || []).map((l) => ({ date: l.date, value: val(l, key) })).filter((p) => Number.isFinite(p.value));
+}
+function firstLast(member, key) {
+  const s = seriesOf(member, key);
+  if (!s.length) return { first: null, last: null, delta: null };
+  const first = s[0].value, last = s[s.length - 1].value;
+  return { first, last, delta: Math.round((last - first) * 10) / 10, firstDate: s[0].date, lastDate: s[s.length - 1].date };
+}
+function latestLog(member) {
+  const logs = (member.bodyLogs || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return logs.length ? logs[logs.length - 1] : null;
+}
+function photoList(log, kind) {
+  const p = log?.photos?.[kind];
+  if (!p) return [];
+  return Array.isArray(p) ? p.filter(Boolean) : [p];
+}
+function firstPhoto(logs, kind) {
+  for (const l of logs) { const p = photoList(l, kind); if (p.length) return { url: p[0], date: l.date }; }
+  return null;
+}
+function lastPhoto(logs, kind) {
+  for (let i = logs.length - 1; i >= 0; i--) { const p = photoList(logs[i], kind); if (p.length) return { url: p[p.length - 1], date: logs[i].date }; }
+  return null;
+}
+
+/* =========================================================
+   회원 상세
+   ========================================================= */
+export function renderMemberDetail(member, tab = "summary", opts = {}) {
+  const m = member;
+  document.title = `${m.name} · PT Member Log`;
+  const tabs = [
+    ["summary", "요약"], ["body", "몸 기록"], ["sessions", "수업"], ["flow", "수업 흐름"], ["routines", "루틴"]
+  ];
+  const share = shareUrl(m);
+  const partners = Store.sharedPartners(m);
+  return `${topBar({
+    title: m.name, sub: `${m.roundsDone || 0}/${m.roundsTotal || 30}회 · ${m.tag || "PT"}`,
+    back: "#/",
+    actions: `<button class="icon-btn" data-act="share" aria-label="공유">🔗</button><button class="icon-btn" data-act="edit-member" aria-label="회원 수정">✎</button>`
+  })}
+  <div class="page">
+    <div class="card" style="background:linear-gradient(160deg,#1d1f24,#16171b)">
+      ${memberHeadline(m)}
+      <div class="row mt10" style="gap:6px;flex-wrap:wrap">
+        ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))} 님과 회차 공유</span>` : ""}
+        ${latestLog(m) ? `<span class="tag">최근 체중 ${fmt1(val(latestLog(m), "weight"))}kg</span>` : ""}
+        ${firstLast(m, "weight").delta !== null ? `<span class="tag ${firstLast(m, "weight").delta < 0 ? "blue" : "ok"}">첫날 대비 ${fmtDelta(firstLast(m, "weight").delta, 1, "kg")}</span>` : ""}
+        ${(m.sessions || []).length ? `<span class="tag">수업 ${(m.sessions || []).length}회</span>` : ""}
+      </div>
+      <div class="btn-row mt10">
+        <button class="btn sm soft" data-go="#/m/${m.id}/body/new">＋ 몸 기록</button>
+        <button class="btn sm primary" data-go="#/m/${m.id}/session/new">▶ 수업 시작</button>
+      </div>
+    </div>
+
+    <div class="seg mt10" style="display:grid;grid-template-columns:repeat(5,1fr)">
+      ${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "active" : ""}">${l}</button>`).join("")}
+    </div>
+
+    <div id="tab-body">
+      ${memberNotesCard(m)}
+      ${tab === "summary" ? summaryTab(m) : ""}
+      ${tab === "body" ? bodyTab(m) : ""}
+      ${tab === "sessions" ? sessionsTab(m) : ""}
+      ${tab === "flow" ? flowTab(m, opts.flowExercise) : ""}
+      ${tab === "routines" ? routinesTab(m) : ""}
+    </div>
+
+    <div class="notice mt14" style="margin-bottom:18px">
+      <span class="ic">🔗</span>
+      <div style="min-width:0">
+        <b style="color:var(--text2)">회원 공유 링크</b><br>
+        <span class="tiny" style="word-break:break-all">${esc(share)}</span>
+        <div class="mt6"><button class="btn sm" data-act="copy-link">링크 복사</button></div>
+      </div>
+    </div>
+  </div>
+  <nav class="bottom"><div class="nav-inner" style="grid-template-columns:1fr 1fr">
+    <button class="nav-item" data-go="#/"><span class="ic">👥</span>회원</button>
+    <button class="nav-item" data-go="#/settings"><span class="ic">⚙️</span>설정</button>
+  </div></nav>`;
+}
+
+export function shareUrl(member) {
+  const base = location.origin + location.pathname;
+  return `${base}?member=${encodeURIComponent(member.shareCode)}`;
+}
+
+/* 회원별 특이사항 */
+function memberNotesCard(m) {
+  const notes = Store.notesForMember ? Store.notesForMember(m.id) : [];
+  return `<div class="card mt10">
+    <div class="row between">
+      <div class="bold">📌 특이사항</div>
+      <button class="btn sm" data-note-add-member="${esc(m.id)}">＋ 추가</button>
+    </div>
+    ${notes.length
+      ? `<div class="note-list mt8">${notes.map((n) => noteRow(n, { showDate: true, showMember: false })).join("")}</div>`
+      : `<div class="tiny muted mt6">등록된 특이사항이 없습니다. 인바디·재측정·전달사항을 적어 두세요.</div>`}
+  </div>`;
+}
+
+/* ---------- 요약 ---------- */
+function summaryTab(m) {
+  const logs = m.bodyLogs || [];
+  const w = firstLast(m, "weight"), s = firstLast(m, "smm"), f = firstLast(m, "fatKg");
+  const latest = latestLog(m);
+  const feedback = [...logs].reverse().find((l) => l.feedback);
+  const beforeBody = firstPhoto(logs, "body"), afterBody = lastPhoto(logs, "body");
+  const beforeIn = firstPhoto(logs, "inbody"), afterIn = lastPhoto(logs, "inbody");
+  const useBody = beforeBody && afterBody && beforeBody.url !== afterBody.url;
+  const useIn = beforeIn && afterIn && beforeIn.url !== afterIn.url;
+  const cmpKind = useBody ? "body" : useIn ? "inbody" : null;
+  const before = useBody ? beforeBody : useIn ? beforeIn : null;
+  const after = useBody ? afterBody : useIn ? afterIn : null;
+
+  return `
+    <div class="stat-grid">
+      ${statCard({ k: "체중", v: w.last, unit: "kg", delta: w.delta, metric: "weight" })}
+      ${statCard({ k: "골격근량", v: s.last, unit: "kg", delta: s.delta, metric: "smm" })}
+      ${statCard({ k: "체지방량", v: f.last, unit: "kg", delta: f.delta, metric: "fatKg" })}
+    </div>
+
+    <div class="section-title">추이 <span class="muted small" style="font-weight:600">${logs.length}회 기록</span></div>
+    <div class="card">
+      ${chartBlock(m, "weight")}
+    </div>
+
+    <div class="section-title">비포 / 애프터</div>
+    ${cmpKind ? `
+      <div class="card pad-sm">
+        ${compareHTML({ before: before.url, after: after.url, beforeLabel: `BEFORE`, afterLabel: "AFTER" })}
+        <div class="row between mt10">
+          <div class="tiny muted">${esc(fmtDate(before.date, true))} → ${esc(fmtDate(after.date, true))}</div>
+          <button class="btn sm soft" data-act="save-ba">이미지 저장</button>
+        </div>
+      </div>` : emptyState({
+        em: "🖼️", title: "비포/애프터 사진이 없습니다",
+        desc: "몸 사진이나 인바디 사진을 2장 이상 올리면 슬라이더로 비교할 수 있습니다",
+        action: `<button class="btn sm soft" data-go="#/m/${m.id}/body/new">사진 올리기</button>`
+      })}
+
+    ${feedback ? `<div class="section-title">최근 피드백</div>
+      <div class="memo feedback"><div class="who">TRAINER · ${esc(fmtDate(feedback.date))}</div>${esc(feedback.feedback)}</div>` : ""}
+
+    ${latest?.memo ? `<div class="section-title">최근 메모</div>
+      <div class="memo"><div class="who muted" style="color:var(--muted)">MEMBER · ${esc(fmtDate(latest.date))}</div>${esc(latest.memo)}</div>` : ""}
+  `;
+}
+
+function chartBlock(m, activeKey = "weight") {
+  const metric = METRICS.find((x) => x.key === activeKey) || METRICS[0];
+  return `<div class="pill-row mb10">
+      ${METRICS.map((x) => `<button class="tag ${x.key === activeKey ? "accent" : ""}" data-metric="${x.key}">${x.label}</button>`).join("")}
+    </div>
+    ${lineChart(seriesOf(m, activeKey), { unit: metric.unit, color: metric.color, digits: metric.digits })}`;
+}
+
+/* ---------- 몸 기록 ---------- */
+function bodyTab(m) {
+  const logs = (m.bodyLogs || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (!logs.length) return emptyState({
+    em: "📋", title: "몸 기록이 없습니다", desc: "체중·인바디·식단·몸 사진을 날짜별로 쌓아 보세요",
+    action: `<button class="btn sm primary" data-go="#/m/${m.id}/body/new">첫 기록 추가</button>`
+  });
+  const firstW = firstLast(m, "weight").first;
+  return `<div class="btn-row mb10">
+      <button class="btn primary" data-go="#/m/${m.id}/body/new">＋ 오늘 기록 추가</button>
+    </div>
+    <div class="tl">
+      ${logs.map((l) => {
+        const wv = val(l, "weight");
+        const d = wv !== null && firstW !== null ? Math.round((wv - firstW) * 10) / 10 : null;
+        const photos = ["body", "inbody", "diet"].flatMap((k) => photoList(l, k).map((url) => ({ url, k })));
+        return `<div class="tl-item ${l === logs[0] ? "hi" : ""}">
+          <div class="log-card" data-go="#/m/${m.id}/body/${l.id}">
+            <div class="row between">
+              <span class="log-date">${esc(fmtDate(l.date, true))}</span>
+              <span class="tiny dim">✎</span>
+            </div>
+            <div class="log-vals">
+              ${wv !== null ? `<span>체중 <b>${fmt1(wv)}kg</b> ${d !== null && d !== 0 ? deltaChip(d, "weight") : ""}</span>` : ""}
+              ${val(l, "smm") !== null ? `<span>골격 <b>${fmt1(val(l, "smm"))}</b></span>` : ""}
+              ${val(l, "fatKg") !== null ? `<span>체지방 <b>${fmt1(val(l, "fatKg"))}kg</b></span>` : ""}
+              ${val(l, "fatPct") !== null ? `<span><b>${fmt1(val(l, "fatPct"))}%</b></span>` : ""}
+            </div>
+            ${l.memo ? `<div class="memo" style="margin-top:7px">${esc(l.memo)}</div>` : ""}
+            ${l.feedback ? `<div class="memo feedback"><div class="who">TRAINER</div>${esc(l.feedback)}</div>` : ""}
+            ${photos.length ? `<div class="thumb-strip">${photos.map((p) => `<img src="${esc(p.url)}" alt="${esc(p.k)}" loading="lazy">`).join("")}</div>` : ""}
+          </div>
+        </div>`;
+      }).join("")}
+    </div>`;
+}
+
+/* ---------- 수업 ---------- */
+function sessionsTab(m) {
+  const sessions = (m.sessions || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (!sessions.length) return emptyState({
+    em: "🏋️", title: "수업 기록이 없습니다", desc: "첫 수업을 기록하면 직전 기록이 자동으로 채워집니다",
+    action: `<button class="btn sm primary" data-go="#/m/${m.id}/session/new">수업 시작</button>`
+  });
+  return `<button class="btn block primary mb10" data-go="#/m/${m.id}/session/new">＋ 새 수업 기록</button>
+    ${sessions.map((s) => sessionCard(s, m)).join("")}`;
+}
+
+function sessionCard(s, m) {
+  const vol = s.volume ?? Workout.volume(s.exercises);
+  const prev = s.prevVolume;
+  const focus = Workout.focus(s.exercises);
+  const top = (s.exercises || [])[0];
+  const topSet = top?.sets?.find((x) => x.w && x.r);
+  return `<div class="card click mb6" data-go="#/m/${m.id}/session/${s.id}">
+    <div class="row between">
+      <div class="row" style="gap:7px">
+        <span class="tag accent">${s.rounds ? `#${esc(s.rounds)}` : "수업"}</span>
+        <span class="bold">${esc(fmtDate(s.date, true))}</span>
+      </div>
+      <span class="tiny dim">${(s.exercises || []).length}종목</span>
+    </div>
+    <div class="tiny muted mt6">${esc(focus)}${top ? ` · ${esc(top.name)}${topSet ? ` ${esc(topSet.w)}kg×${esc(topSet.r)}` : ""}` : ""}</div>
+    <div class="row between mt6">
+      <span class="small" style="color:var(--text2)">총 볼륨 <b style="font-variant-numeric:tabular-nums">${fmtVolume(vol)}kg</b></span>
+      ${prev ? `<span class="delta ${vol - prev >= 0 ? "good" : "warn"}">${fmtDelta(vol - prev, 0, "kg")}</span>` : ""}
+    </div>
+    ${s.memo ? `<div class="tiny muted mt6" style="white-space:pre-wrap">${esc(s.memo)}</div>` : ""}
+  </div>`;
+}
+
+/* ---------- 수업 흐름 ---------- */
+function flowTab(m, exerciseName) {
+  const sessions = (m.sessions || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!sessions.length) return emptyState({ em: "📈", title: "아직 수업 기록이 없습니다", desc: "수업을 기록하면 회차별 흐름이 여기에 쌓입니다" });
+
+  // 부위 분포
+  const groups = ["상체 밀기", "상체 당기기", "하체", "코어", "전신", "기타"];
+  const colors = { "상체 밀기": "#f97316", "상체 당기기": "#38bdf8", "하체": "#22c55e", "코어": "#a78bfa", "전신": "#fbbf24", "기타": "#6b7280" };
+  const counts = Object.fromEntries(groups.map((g) => [g, 0]));
+  sessions.forEach((s) => (s.exercises || []).forEach((e) => { counts[partGroup(e.part)] = (counts[partGroup(e.part)] || 0) + 1; }));
+  const dist = groups.filter((g) => counts[g] > 0).map((g) => ({ label: g, count: counts[g], color: colors[g] }));
+
+  const vols = sessions.map((s) => ({ label: s.rounds ? `#${s.rounds}` : fmtDate(s.date), value: s.volume ?? Workout.volume(s.exercises) })).slice(-12);
+  const names = [...new Set(sessions.flatMap((s) => (s.exercises || []).map((e) => e.name)))].filter(Boolean);
+  const pick = exerciseName || names[0] || "";
+  const exSeries = sessions.map((s) => {
+    const ex = (s.exercises || []).find((e) => e.name === pick);
+    if (!ex) return null;
+    const ws = (ex.sets || []).map((x) => parseFloat(String(x.w).replace(/[^0-9.]/g, ""))).filter(Number.isFinite);
+    return ws.length ? { date: s.date, value: Math.max(...ws), label: s.rounds ? `#${s.rounds}` : fmtDate(s.date) } : null;
+  }).filter(Boolean);
+  const exVol = sessions.map((s) => {
+    const ex = (s.exercises || []).find((e) => e.name === pick);
+    return ex ? { date: s.date, value: Workout.volume([ex]) } : null;
+  }).filter(Boolean);
+  const totalVol = sessions.reduce((a, s) => a + (s.volume ?? Workout.volume(s.exercises)), 0);
+
+  return `
+    <div class="stat-grid">
+      <div class="stat"><div class="k">수업</div><div class="v">${sessions.length}<span style="font-size:11px;color:var(--muted)">회</span></div><div class="d muted">${esc(fmtDate(sessions[0].date))}~</div></div>
+      <div class="stat"><div class="k">총 볼륨</div><div class="v" style="font-size:16px">${fmtVolume(totalVol)}<span style="font-size:10px;color:var(--muted)">kg</span></div><div class="d muted">누적</div></div>
+      <div class="stat"><div class="k">평균 볼륨</div><div class="v" style="font-size:16px">${fmtVolume(totalVol / sessions.length)}<span style="font-size:10px;color:var(--muted)">kg</span></div><div class="d muted">회당</div></div>
+    </div>
+
+    <div class="section-title">부위별 분포 <span class="tiny dim">종목 수 기준</span></div>
+    <div class="card">${distributionBars(dist)}</div>
+
+    <div class="section-title">회차별 볼륨</div>
+    <div class="card">${barChart(vols, { unit: "kg" })}</div>
+
+    <div class="section-title">종목 추이</div>
+    <div class="card">
+      <select class="input mb10" data-flow-ex="${esc(pick)}">
+        ${names.map((n) => `<option value="${esc(n)}"${n === pick ? " selected" : ""}>${esc(n)}</option>`).join("")}
+      </select>
+      <div class="tiny muted mb6">최고 무게(kg)</div>
+      ${lineChart(exSeries, { unit: "kg", color: "#f97316", digits: 1, emptyText: "이 종목의 무게 기록이 없습니다" })}
+      <div class="tiny muted mb6 mt10">이 종목 볼륨(kg)</div>
+      ${lineChart(exVol, { unit: "kg", color: "#22c55e", digits: 0 })}
+    </div>
+
+    <div class="section-title">회차 타임라인</div>
+    <div class="tl">
+      ${sessions.slice().reverse().map((s) => {
+        const vol = s.volume ?? Workout.volume(s.exercises);
+        const top = (s.exercises || [])[0];
+        const topSet = top?.sets?.find((x) => x.w && x.r);
+        return `<div class="tl-item">
+          <div class="log-card" data-go="#/m/${m.id}/session/${s.id}">
+            <div class="row between">
+              <span class="log-date">${s.rounds ? `#${esc(s.rounds)} · ` : ""}${esc(fmtDate(s.date, true))}</span>
+              <span class="tag">${esc(Workout.focus(s.exercises))}</span>
+            </div>
+            <div class="tiny muted mt6">${esc((s.exercises || []).map((e) => e.name).slice(0, 4).join(" · "))}${(s.exercises || []).length > 4 ? " …" : ""}</div>
+            <div class="row between mt6">
+              <span class="small">${top ? `${esc(top.name)}${topSet ? ` <b>${esc(topSet.w)}kg×${esc(topSet.r)}</b>` : ""}` : ""}</span>
+              <span class="tiny muted" style="font-variant-numeric:tabular-nums">${fmtVolume(vol)}kg</span>
+            </div>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>`;
+}
+
+/* ---------- 루틴 ---------- */
+function routinesTab(m) {
+  const routines = m.routines || [];
+  return `<button class="btn block primary mb10" data-go="#/m/${m.id}/routine/new">＋ 새 루틴 만들기</button>
+    ${routines.length ? routines.map((r) => `<div class="card mb6">
+      <div class="row between">
+        <div class="bold">${esc(r.name)}</div>
+        <div class="row" style="gap:4px">
+          <button class="btn sm soft" data-act="start-routine" data-rid="${esc(r.id)}">시작</button>
+          <button class="mini" data-go="#/m/${m.id}/routine/${esc(r.id)}" aria-label="수정">✎</button>
+          <button class="mini" data-act="del-routine" data-rid="${esc(r.id)}" aria-label="삭제">✕</button>
+        </div>
+      </div>
+      <div class="pill-row mt6">${(r.exercises || []).map((e) => `<span class="tag">${esc(e.name)} ${e.sets}×</span>`).join("")}</div>
+    </div>`).join("") : emptyState({ em: "📝", title: "루틴이 없습니다", desc: "자주 쓰는 종목 순서를 저장해 두면 수업 시작이 빨라집니다" })}`;
+}
+
+/* =========================================================
+   회원 상세 이벤트
+   ========================================================= */
+export function mountMemberDetail(member, tab, rerender) {
+  const m = member;
+  $$("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    location.hash = `#/m/${m.id}?tab=${b.dataset.tab}`;
+  }));
+  $$("[data-metric]").forEach((b) => b.addEventListener("click", () => {
+    const box = b.closest(".card");
+    const key = b.dataset.metric;
+    $$("[data-metric]", box).forEach((x) => x.classList.toggle("accent", x.dataset.metric === key));
+    box.innerHTML = chartBlock(m, key);
+    box.querySelectorAll("[data-metric]").forEach((y) => y.addEventListener("click", () => {
+      const box2 = y.closest(".card"); const k2 = y.dataset.metric;
+      box2.innerHTML = chartBlock(m, k2);
+      mountMetric(box2, m);
+    }));
+  }));
+
+  const root = $("#view");
+  root.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === "share") return shareSheet(m);
+    if (act === "copy-link") {
+      const ok = await copyText(shareUrl(m));
+      return toast(ok ? "회원 공유 링크를 복사했습니다" : "복사 실패");
+    }
+    if (act === "edit-member") return editMemberSheet(m, rerender);
+    if (act === "save-ba") return saveBA(m);
+    if (act === "del-routine") {
+      const r = (m.routines || []).find((x) => x.id === b.dataset.rid);
+      if (!r) return;
+      const ok = await confirmSheet({ title: `'${r.name}' 삭제`, body: "루틴을 지웁니다.", ok: "삭제", danger: true });
+      if (!ok) return;
+      await Store.deleteRoutine(m.id, r.id);
+      toast("루틴 삭제"); rerender(); return;
+    }
+    if (act === "start-routine") {
+      const r = (m.routines || []).find((x) => x.id === b.dataset.rid);
+      if (!r) return;
+      location.hash = `#/m/${m.id}/session/new?routine=${encodeURIComponent(r.id)}`;
+    }
+  });
+
+  const sel = $("[data-flow-ex]");
+  if (sel) sel.addEventListener("change", () => {
+    location.hash = `#/m/${m.id}?tab=flow&ex=${encodeURIComponent(sel.value)}`;
+  });
+  initCompares(root);
+}
+
+function mountMetric(box, m) {
+  box.querySelectorAll("[data-metric]").forEach((y) => y.addEventListener("click", () => {
+    const b2 = y.closest(".card");
+    b2.innerHTML = chartBlock(m, y.dataset.metric);
+    mountMetric(b2, m);
+  }));
+}
+
+function shareSheet(m) {
+  const url = shareUrl(m);
+  openSheet(`<h3>회원 공유 링크</h3>
+    <p class="sub">${esc(m.name)}님에게 이 링크만 보내면 본인 기록·피드백만 보입니다.</p>
+    <div class="code-box">${esc(url)}</div>
+    <div class="field mt14"><label>공유 코드</label><div class="code-box">${esc(m.shareCode)}</div></div>
+    <div class="btn-row mt10">
+      <button class="btn" data-copy>링크 복사</button>
+      <button class="btn primary" data-preview>회원 화면 미리보기</button>
+    </div>
+    <p class="hint mt10">코드를 바꾸면 이전 링크는 즉시 열리지 않습니다.</p>
+    <button class="btn block ghost mt10" data-newcode>새 코드로 바꾸기</button>`, {
+    onMount(sheet) {
+      sheet.querySelector("[data-copy]").onclick = async () => {
+        const ok = await copyText(url);
+        toast(ok ? "복사했습니다" : "복사 실패");
+      };
+      sheet.querySelector("[data-preview]").onclick = () => { closeSheet(); location.href = url; };
+      sheet.querySelector("[data-newcode]").onclick = async () => {
+        const ok = await confirmSheet({ title: "공유 코드 변경", body: "기존 링크는 더 이상 열리지 않습니다.", ok: "변경" });
+        if (!ok) return;
+        const code = makeShareCode(8);
+        await Store.updateMember(m.id, { shareCode: code });
+        closeSheet(); toast("새 코드로 바꿨습니다"); location.reload();
+      };
+    }
+  });
+}
+
+function editMemberSheet(m, rerender) {
+  const partners = Store.sharedPartners(m);
+  const others = Store.allMembers().filter((x) => !x.archived && x.id !== m.id);
+  openSheet(`<h3>회원 정보</h3>
+    <div class="field"><label>이름</label><input class="input" id="nm" value="${esc(m.name)}"></div>
+    <div class="grid2">
+      <div class="field"><label>태그</label><input class="input" id="tg" value="${esc(m.tag || "")}" placeholder="다이어트·재활 등"></div>
+      <div class="field"><label>목표</label><input class="input" id="gl" value="${esc(m.goal || "")}" placeholder="체중 -5kg"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>총 회차</label><input class="input" id="rt" type="number" value="${m.roundsTotal || 30}"></div>
+      <div class="field"><label>진행 회차</label><input class="input" id="rd" type="number" value="${m.roundsDone || 0}"></div>
+    </div>
+    <div class="field"><label>공유 회차권 (부부·가족)</label>
+      ${partners.length
+        ? `<div class="share-box"><span>🔗 <b>${partners.map((p) => esc(p.name)).join("·")}</b> 님과 회차를 같이 씁니다</span><button class="btn sm" data-unlink>해제</button></div>`
+        : `<div class="row" style="gap:6px">
+             <select class="input" id="sgPartner">
+               <option value="">공유할 회원 선택</option>
+               ${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.sharedGroup ? " (다른 회원과 공유 중)" : ""}</option>`).join("")}
+             </select>
+             <button class="btn" data-link>연동</button>
+           </div>
+           <p class="hint">회차(N/총회차)만 함께 움직입니다. 운동 기록·몸 기록·공유 링크는 각자 그대로 남습니다.</p>`}
+    </div>
+    <div class="field"><label>메모</label><textarea class="input" id="nt" rows="2">${esc(m.note || "")}</textarea></div>
+    <div class="btn-row mt10"><button class="btn danger" data-del>회원 삭제</button><button class="btn primary" data-ok>저장</button></div>`, {
+    onMount(sheet) {
+      const linkBtn = sheet.querySelector("[data-link]");
+      if (linkBtn) linkBtn.onclick = async () => {
+        const pid = sheet.querySelector("#sgPartner")?.value;
+        if (!pid) return toast("공유할 회원을 선택하세요");
+        try {
+          await Store.setSharedGroup(m.id, pid);
+          closeSheet(); toast("공유 회차권을 연동했습니다"); rerender();
+        } catch (e) { toast(e.message); }
+      };
+      const unlinkBtn = sheet.querySelector("[data-unlink]");
+      if (unlinkBtn) unlinkBtn.onclick = async () => {
+        try {
+          await Store.clearSharedGroup(m.id);
+          closeSheet(); toast("공유를 해제했습니다"); rerender();
+        } catch (e) { toast(e.message); }
+      };
+      sheet.querySelector("[data-ok]").onclick = async () => {
+        await Store.updateMember(m.id, {
+          name: sheet.querySelector("#nm").value.trim() || m.name,
+          tag: sheet.querySelector("#tg").value.trim(),
+          goal: sheet.querySelector("#gl").value.trim(),
+          roundsTotal: Number(sheet.querySelector("#rt").value) || 0,
+          roundsDone: Number(sheet.querySelector("#rd").value) || 0,
+          note: sheet.querySelector("#nt").value.trim()
+        });
+        closeSheet(); toast("저장했습니다"); rerender();
+      };
+      sheet.querySelector("[data-del]").onclick = async () => {
+        const ok = await confirmSheet({ title: `${m.name} 삭제`, body: "회원과 모든 기록이 삭제됩니다.", ok: "삭제", danger: true });
+        if (!ok) return;
+        await Store.deleteMember(m.id);
+        closeSheet(); toast("회원을 삭제했습니다");
+        location.hash = "#/";
+      };
+    }
+  });
+}
+
+async function saveBA(m) {
+  const logs = m.bodyLogs || [];
+  let before = firstPhoto(logs, "body"), after = lastPhoto(logs, "body");
+  if (!before || !after || before.url === after.url) { before = firstPhoto(logs, "inbody"); after = lastPhoto(logs, "inbody"); }
+  if (!before || !after || before.url === after.url) return toast("비교할 사진이 2장 이상 필요합니다");
+  const w = firstLast(m, "weight"), s = firstLast(m, "smm"), f = firstLast(m, "fatKg");
+  toast("이미지를 만드는 중…");
+  try {
+    await exportComparePNG({
+      name: m.name,
+      beforeUrl: before.url, afterUrl: after.url,
+      beforeDate: before.date, afterDate: after.date,
+      stats: [
+        { label: "체중", text: w.delta != null ? fmtDelta(w.delta, 1, "kg") : "–", tone: w.delta != null ? "info" : "none" },
+        { label: "골격근량", text: s.delta != null ? fmtDelta(s.delta, 1, "kg") : "–", tone: s.delta != null ? "good" : "none" },
+        { label: "체지방량", text: f.delta != null ? fmtDelta(f.delta, 1, "kg") : "–", tone: f.delta != null ? "good" : "none" }
+      ],
+      footer: "PT MEMBER LOG · 그라운드피트니스"
+    });
+  } catch (e) { toast(e.message || "이미지 저장 실패"); }
+}
+
+/* =========================================================
+   몸 기록 입력
+   ========================================================= */
+let PhotoState = { body: [], inbody: [], diet: [] };
+
+export function renderBodyForm(member, logId) {
+  const log = logId ? (member.bodyLogs || []).find((l) => l.id === logId) : null;
+  document.title = `몸 기록 · ${member.name}`;
+  PhotoState = { body: [], inbody: [], diet: [] };
+  ["body", "inbody", "diet"].forEach((k) => { PhotoState[k] = log ? [...photoList(log, k)] : []; });
+  return `${topBar({ title: log ? "몸 기록 수정" : "몸 기록 추가", sub: member.name, back: `#/m/${member.id}?tab=body` })}
+  <div class="page">
+    <div class="card">
+      <div class="field"><label>날짜</label><input class="input" type="date" id="fDate" value="${esc(log?.date || todayISO())}"></div>
+      <div class="grid2">
+        <div class="field"><label>체중</label><div class="input-group"><input class="input" id="fWeight" inputmode="decimal" placeholder="0.0" value="${log?.weight ?? ""}"><span class="unit">kg</span></div></div>
+        <div class="field"><label>골격근량</label><div class="input-group"><input class="input" id="fSmm" inputmode="decimal" placeholder="0.0" value="${log?.smm ?? ""}"><span class="unit">kg</span></div></div>
+        <div class="field"><label>체지방량</label><div class="input-group"><input class="input" id="fFatKg" inputmode="decimal" placeholder="0.0" value="${log?.fatKg ?? ""}"><span class="unit">kg</span></div></div>
+        <div class="field"><label>체지방률</label><div class="input-group"><input class="input" id="fFatPct" inputmode="decimal" placeholder="0.0" value="${log?.fatPct ?? ""}"><span class="unit">%</span></div></div>
+      </div>
+    </div>
+
+    <div class="section-title">사진</div>
+    <div class="card">
+      ${photoField("body", "몸 사진 (눈바디)")}
+      ${photoField("inbody", "인바디 결과지")}
+      ${photoField("diet", "식단 사진")}
+      <p class="hint">사진은 올릴 때 자동으로 줄여 저장합니다. 인바디 결과지처럼 글자가 있으면 원본 화질이 좋습니다.</p>
+    </div>
+
+    <div class="section-title">메모</div>
+    <div class="card">
+      <div class="field"><label>회원 메모 / 컨디션</label><textarea class="input" id="fMemo" rows="2" placeholder="예) 생리 주기, 야근, 무릎 통증">${esc(log?.memo || "")}</textarea></div>
+      <div class="field" style="margin-bottom:0"><label>트레이너 피드백</label><textarea class="input" id="fFeedback" rows="3" placeholder="예) 체중 -0.6kg, 골격근 유지. 다음 주 탄수 20g 증량">${esc(log?.feedback || "")}</textarea></div>
+    </div>
+
+    <div class="btn-row mt14">
+      ${log ? `<button class="btn danger" data-act="del-log">삭제</button>` : ""}
+      <button class="btn primary" data-act="save-log">저장</button>
+    </div>
+    <div style="height:20px"></div>
+  </div>`;
+}
+
+function photoField(kind, label) {
+  return `<div class="field">
+    <label>${esc(label)}</label>
+    <div class="photo-row" data-photos="${kind}">
+      ${PhotoState[kind].map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" alt=""><button class="photo-del" data-del-photo="${kind}" data-i="${i}">×</button></div>`).join("")}
+      <button type="button" class="photo-add" data-pick="${kind}" aria-label="${esc(label)} 추가"><span>＋</span>추가</button>
+      <input type="file" accept="image/*" capture="environment" hidden data-file="${kind}" aria-label="${esc(label)} 파일 선택">
+    </div>
+  </div>`;
+}
+
+function repaintPhotos(kind) {
+  const box = document.querySelector(`[data-photos="${kind}"]`);
+  if (!box) return;
+  box.querySelectorAll(".photo-thumb").forEach((n) => n.remove());
+  const add = box.querySelector(".photo-add");
+  [...PhotoState[kind]].reverse().forEach((url, ri) => {
+    const i = PhotoState[kind].length - 1 - ri;
+    const d = document.createElement("div");
+    d.className = "photo-thumb";
+    d.innerHTML = `<img src="${esc(url)}" alt=""><button class="photo-del" data-del-photo="${kind}" data-i="${i}" aria-label="사진 삭제">×</button>`;
+    box.insertBefore(d, add);
+  });
+  box.querySelectorAll("[data-del-photo]").forEach((b) => {
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      PhotoState[b.dataset.delPhoto].splice(Number(b.dataset.i), 1);
+      repaintPhotos(b.dataset.delPhoto);
+    };
+  });
+}
+
+export function mountBodyForm(member, logId, rerender) {
+  const log = logId ? (member.bodyLogs || []).find((l) => l.id === logId) : null;
+  $$("[data-file]").forEach((inp) => {
+    inp.addEventListener("change", async () => {
+      const kind = inp.dataset.file;
+      const file = inp.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImage(file, { max: 1400, quality: 0.82 });
+        PhotoState[kind].push(dataUrl);
+        repaintPhotos(kind);
+      } catch (e) { toast(e.message); }
+      inp.value = "";
+    });
+  });
+  document.querySelectorAll("[data-pick]").forEach((b) => {
+    b.onclick = (e) => {
+      e.preventDefault();
+      document.querySelector(`input[data-file="${b.dataset.pick}"]`)?.click();
+    };
+  });
+  const root = $("#view");
+  root.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    if (b.dataset.act === "save-log") {
+      b.disabled = true; b.textContent = "저장 중…";
+      try {
+        const photos = { };
+        for (const kind of ["body", "inbody", "diet"]) {
+          const urls = [];
+          for (const item of PhotoState[kind]) {
+            if (item.startsWith("data:")) urls.push(await Store.uploadPhoto(item, member));
+            else urls.push(item);
+          }
+          if (urls.length) photos[kind] = urls;
+        }
+        await Store.saveBodyLog(member.id, {
+          id: log?.id,
+          date: $("#fDate").value,
+          weight: $("#fWeight").value,
+          smm: $("#fSmm").value,
+          fatKg: $("#fFatKg").value,
+          fatPct: $("#fFatPct").value,
+          memo: $("#fMemo").value.trim(),
+          feedback: $("#fFeedback").value.trim(),
+          photos
+        });
+        toast("몸 기록을 저장했습니다");
+        location.hash = `#/m/${member.id}?tab=body`;
+      } catch (err) {
+        b.disabled = false; b.textContent = "저장";
+        toast(err.message || "저장 실패");
+      }
+    }
+    if (b.dataset.act === "del-log") {
+      const ok = await confirmSheet({ title: "기록 삭제", body: "이 날짜의 몸 기록을 삭제합니다.", ok: "삭제", danger: true });
+      if (!ok) return;
+      await Store.deleteBodyLog(member.id, log.id);
+      toast("삭제했습니다");
+      location.hash = `#/m/${member.id}?tab=body`;
+    }
+  });
+}
+
+/* =========================================================
+   루틴 편집
+   ========================================================= */
+export function renderRoutineForm(member, routineId) {
+  const r = routineId ? (member.routines || []).find((x) => x.id === routineId) : null;
+  document.title = `루틴 · ${member.name}`;
+  const exs = r?.exercises?.length ? r.exercises : [{ name: "", part: "하체", sets: 3, rest: 90, goal: "" }];
+  return `${topBar({ title: r ? "루틴 수정" : "새 루틴", sub: member.name, back: `#/m/${member.id}?tab=routines` })}
+  <div class="page">
+    <div class="card">
+      <div class="field"><label>루틴 이름</label><input class="input" id="rName" value="${esc(r?.name || "")}" placeholder="예) 하체 A · 스쿼트 중심"></div>
+    </div>
+    <div class="section-title">종목 <span class="tiny dim">순서대로 진행됩니다</span></div>
+    <div id="rList">
+      ${exs.map((e, i) => routineRow(e, i)).join("")}
+    </div>
+    <button class="btn block ghost mt10" data-act="add-row">＋ 종목 추가</button>
+    <div class="btn-row mt14"><button class="btn" data-go="#/m/${member.id}?tab=routines">취소</button><button class="btn primary" data-act="save-routine">저장</button></div>
+    <div style="height:20px"></div>
+  </div>`;
+}
+
+function routineRow(e, i) {
+  return `<div class="card pad-sm mb6" data-row="${i}">
+    <div class="row" style="gap:6px">
+      <span class="ex-idx">${i + 1}</span>
+      <input class="input" data-k="name" value="${esc(e.name || "")}" placeholder="종목명" style="min-height:40px">
+      <button class="mini" data-rm-row="${i}">✕</button>
+    </div>
+    <div class="grid3 mt6">
+      <select class="input" data-k="part" style="min-height:38px;padding:6px 10px;font-size:12.5px">${PARTS.map((p) => `<option value="${p.key}"${p.key === (e.part || "하체") ? " selected" : ""}>${p.key}</option>`).join("")}</select>
+      <input class="input" data-k="sets" type="number" min="1" max="12" value="${e.sets || 3}" placeholder="세트" style="min-height:38px;padding:6px 10px;font-size:12.5px">
+      <input class="input" data-k="goal" value="${esc(e.goal || "")}" placeholder="3 x 10~12" style="min-height:38px;padding:6px 10px;font-size:12.5px">
+    </div>
+  </div>`;
+}
+
+export function mountRoutineForm(member, routineId, rerender) {
+  const root = $("#view");
+  let rows = routineId ? [...(member.routines || []).find((x) => x.id === routineId)?.exercises || []] : [{ name: "", part: "하체", sets: 3, rest: 90, goal: "" }];
+  if (!rows.length) rows = [{ name: "", part: "하체", sets: 3, rest: 90, goal: "" }];
+  const sync = () => {
+    document.querySelectorAll("[data-row]").forEach((card) => {
+      const i = Number(card.dataset.row);
+      rows[i] = rows[i] || {};
+      card.querySelectorAll("[data-k]").forEach((inp) => { rows[i][inp.dataset.k] = inp.value; });
+    });
+  };
+  root.addEventListener("click", async (e) => {
+    const rm = e.target.closest("[data-rm-row]");
+    if (rm) {
+      sync();
+      rows.splice(Number(rm.dataset.rmRow), 1);
+      if (!rows.length) rows.push({ name: "", part: "하체", sets: 3, rest: 90, goal: "" });
+      $("#rList").innerHTML = rows.map((r, i) => routineRow(r, i)).join("");
+      return;
+    }
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    if (b.dataset.act === "add-row") {
+      sync();
+      rows.push({ name: "", part: "하체", sets: 3, rest: 90, goal: "" });
+      $("#rList").innerHTML = rows.map((r, i) => routineRow(r, i)).join("");
+      return;
+    }
+    if (b.dataset.act === "save-routine") {
+      sync();
+      const name = $("#rName").value.trim();
+      if (!name) return toast("루틴 이름을 입력하세요");
+      const exercises = rows.filter((r) => r.name && r.name.trim()).map((r) => ({
+        name: r.name.trim(), part: r.part || "하체",
+        sets: Math.max(1, Math.min(12, Number(r.sets) || 3)),
+        rest: 90, goal: r.goal || ""
+      }));
+      if (!exercises.length) return toast("종목을 1개 이상 입력하세요");
+      await Store.saveRoutine(member.id, { id: routineId || undefined, name, exercises });
+      toast("루틴을 저장했습니다");
+      location.hash = `#/m/${member.id}?tab=routines`;
+    }
+  });
+}
+
+/* =========================================================
+   회원 공유 화면
+   ========================================================= */
+let PortalExpanded = false;
+export function resetPortalExpand() { PortalExpanded = false; }
+
+export function renderPortal(member, code, tab = "home") {
+  const m = member;
+  document.title = `${m.name} · 운동 기록`;
+  const logs = (m.bodyLogs || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const w = firstLast(m, "weight"), s = firstLast(m, "smm"), f = firstLast(m, "fatKg");
+  const feedback = [...logs].reverse().find((l) => l.feedback);
+  const beforeBody = firstPhoto(logs, "body"), afterBody = lastPhoto(logs, "body");
+  const beforeIn = firstPhoto(logs, "inbody"), afterIn = lastPhoto(logs, "inbody");
+  const useBody = beforeBody && afterBody && beforeBody.url !== afterBody.url;
+  const useIn = beforeIn && afterIn && beforeIn.url !== afterIn.url;
+  const before = useBody ? beforeBody : useIn ? beforeIn : null;
+  const after = useBody ? afterBody : useIn ? afterIn : null;
+  const sessions = (m.sessions || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const total = Number(m.roundsTotal) || 0, done = Number(m.roundsDone) || 0;
+  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+
+  return `<div class="portal-hero">
+    <div class="row between">
+      <div class="row" style="gap:9px">
+        <img src="./img/wooni-workout.png" alt="" style="width:38px;height:38px;object-fit:contain">
+        <div>
+          <div class="tiny" style="color:var(--accent2);font-weight:900;letter-spacing:.08em">PT MEMBER LOG</div>
+          <div class="tiny muted">${esc(Store.db?.trainer?.gym || "그라운드피트니스")} · ${esc(Store.db?.trainer?.name || "심상운")} 트레이너</div>
+        </div>
+      </div>
+      <span class="tag ok" id="livePill">${Store.mode === "cloud" ? "실시간" : "내 기록"}</span>
+    </div>
+    <div class="mt14">
+      <div class="portal-name">${esc(m.name)}님</div>
+      <div class="portal-sub">${esc(m.tag || "PT")}${m.goal ? ` · 목표 ${esc(m.goal)}` : ""}</div>
+    </div>
+    <div class="portal-round">
+      <div class="row between">
+        <span class="lbl">진행 회차</span>
+        <span class="val">${done}<small> / ${total || "–"}회</small></span>
+      </div>
+      <div class="progress mt6" style="background:#2b2e34"><i style="width:${pct}%"></i></div>
+    </div>
+  </div>
+
+  <div class="page">
+    ${feedback ? `<div class="card" style="border-color:rgba(249,115,22,.45);background:linear-gradient(160deg,rgba(249,115,22,.12),rgba(26,27,31,.95))">
+      <div class="tiny" style="color:var(--accent2);font-weight:900;letter-spacing:.06em">트레이너 피드백 · ${esc(fmtDate(feedback.date, true))}</div>
+      <div class="mt6" style="white-space:pre-wrap;font-size:13.5px;line-height:1.6">${esc(feedback.feedback)}</div>
+    </div>` : ""}
+
+    <div class="stat-grid mt10">
+      ${statCard({ k: "체중", v: w.last, unit: "kg", delta: w.delta, metric: "weight" })}
+      ${statCard({ k: "골격근량", v: s.last, unit: "kg", delta: s.delta, metric: "smm" })}
+      ${statCard({ k: "체지방량", v: f.last, unit: "kg", delta: f.delta, metric: "fatKg" })}
+    </div>
+    <div class="tiny dim center mt6">첫 기록 대비 변화</div>
+
+    <div class="section-title">몸 변화 추이</div>
+    <div class="card" id="portalChart">${chartBlock(m, "weight")}</div>
+
+    <div class="section-title">비포 / 애프터</div>
+    ${before ? `<div class="card pad-sm">
+      ${compareHTML({ before: before.url, after: after.url })}
+      <div class="tiny muted mt6 center">${esc(fmtDate(before.date, true))} → ${esc(fmtDate(after.date, true))} · 좌우로 밀어 보세요</div>
+    </div>` : `<div class="empty"><span class="em">🖼️</span><b>사진을 올리면 여기에 비교가 나타납니다</b><span class="tiny">아래 버튼으로 몸 사진·인바디를 올려 주세요</span></div>`}
+
+    <div class="section-title">내 기록 <button class="link" data-act="open-upload">＋ 오늘 기록</button></div>
+    <div class="btn-row mb10">
+      <button class="btn primary" data-act="open-upload">체중·사진 올리기</button>
+    </div>
+    ${logs.length ? `<div class="tl">${(PortalExpanded ? logs.slice().reverse() : logs.slice(-10).reverse()).map((l) => {
+      const photos = ["body", "inbody", "diet"].flatMap((k) => photoList(l, k));
+      return `<div class="tl-item">
+        <div class="log-card">
+          <div class="log-date">${esc(fmtDate(l.date, true))}</div>
+          <div class="log-vals">
+            ${val(l, "weight") !== null ? `<span>체중 <b>${fmt1(val(l, "weight"))}kg</b></span>` : ""}
+            ${val(l, "smm") !== null ? `<span>골격 <b>${fmt1(val(l, "smm"))}</b></span>` : ""}
+            ${val(l, "fatKg") !== null ? `<span>체지방 <b>${fmt1(val(l, "fatKg"))}kg</b></span>` : ""}
+          </div>
+          ${l.memo ? `<div class="memo">${esc(l.memo)}</div>` : ""}
+          ${l.feedback ? `<div class="memo feedback"><div class="who">TRAINER</div>${esc(l.feedback)}</div>` : ""}
+          ${photos.length ? `<div class="thumb-strip">${photos.map((u) => `<img src="${esc(u)}" loading="lazy" alt="">`).join("")}</div>` : ""}
+        </div>
+      </div>`;
+    }).join("")}</div>${logs.length > 10 && !PortalExpanded ? `<button class="btn block ghost mt6" data-act="expand-logs">이전 기록 ${logs.length - 10}개 더 보기</button>` : ""}` : emptyState({ em: "📋", title: "아직 기록이 없습니다", desc: "체중과 사진을 올리면 트레이너와 함께 볼 수 있습니다" })}
+
+    <div class="section-title">수업 기록 <span class="tiny dim">${sessions.length}회</span></div>
+    ${sessions.length ? sessions.slice(0, 8).map((x) => `<div class="card mb6">
+      <div class="row between">
+        <span class="bold">${x.rounds ? `#${esc(x.rounds)} · ` : ""}${esc(fmtDate(x.date, true))}</span>
+        <span class="tag">${esc(Workout.focus(x.exercises))}</span>
+      </div>
+      <div class="tiny muted mt6">${esc((x.exercises || []).map((e) => e.name).join(" · "))}</div>
+      <div class="tiny muted mt6">총 볼륨 ${fmtVolume(x.volume ?? Workout.volume(x.exercises))}kg</div>
+    </div>`).join("") : `<p class="tiny dim center">수업 기록이 쌓이면 보여 드립니다.</p>`}
+
+    <p class="tiny dim center mt18">${Store.mode === "cloud" ? "트레이너가 기록하면 자동으로 새로 고쳐집니다." : "체험 모드: 이 기기에 저장됩니다."}</p>
+    <div style="height:20px"></div>
+  </div>`;
+}
+
+export function mountPortal(member, code, rerender) {
+  const m = member;
+  const root = $("#view");
+  $$("[data-metric]").forEach((b) => b.addEventListener("click", () => {
+    $("#portalChart").innerHTML = chartBlock(m, b.dataset.metric);
+    mountMetric($("#portalChart"), m);
+  }));
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    if (b.dataset.act === "open-upload") portalUploadSheet(m, code, rerender);
+    if (b.dataset.act === "expand-logs") { PortalExpanded = true; rerender(); }
+  });
+  initCompares(root);
+}
+
+function portalUploadSheet(m, code, rerender) {
+  const P = { body: [], inbody: [], diet: [] };
+  openSheet(`<h3>오늘 기록 올리기</h3>
+    <p class="sub">체중과 사진을 올리면 트레이너가 바로 확인합니다.</p>
+    <div class="field"><label>날짜</label><input class="input" type="date" id="pDate" value="${todayISO()}"></div>
+    <div class="field"><label>체중</label><div class="input-group"><input class="input" id="pWeight" inputmode="decimal" placeholder="예) 62.4"><span class="unit">kg</span></div></div>
+    <div class="field"><label>사진</label>
+      <div class="photo-row" id="pPhotos">
+        <button type="button" class="photo-add" data-pickp="pFileBody" aria-label="몸 사진 추가"><span>＋</span>몸</button>
+        <button type="button" class="photo-add" data-pickp="pFileInbody" aria-label="인바디 사진 추가"><span>＋</span>인바디</button>
+        <button type="button" class="photo-add" data-pickp="pFileDiet" aria-label="식단 사진 추가"><span>＋</span>식단</button>
+        <input type="file" accept="image/*" capture="environment" hidden id="pFileBody">
+        <input type="file" accept="image/*" hidden id="pFileInbody">
+        <input type="file" accept="image/*" hidden id="pFileDiet">
+      </div>
+    </div>
+    <div class="field"><label>한마디 (선택)</label><input class="input" id="pMemo" placeholder="예) 야식 참았어요!"></div>
+    <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>올리기</button></div>`, {
+    onMount(sheet) {
+      const bind = (id, kind) => sheet.querySelector(id).addEventListener("change", async (ev) => {
+        const f = ev.target.files?.[0]; if (!f) return;
+        try {
+          const url = await compressImage(f, { max: 1400, quality: 0.8 });
+          P[kind].push(url);
+          const t = document.createElement("div");
+          t.className = "photo-thumb";
+          t.innerHTML = `<img src="${url}" alt="">`;
+          sheet.querySelector("#pPhotos").appendChild(t);
+        } catch (err) { toast(err.message); }
+      });
+      bind("#pFileBody", "body"); bind("#pFileInbody", "inbody"); bind("#pFileDiet", "diet");
+      sheet.querySelectorAll("[data-pickp]").forEach((b) => {
+        b.onclick = () => sheet.querySelector(`#${b.dataset.pickp}`).click();
+      });
+      sheet.querySelector("[data-cancel]").onclick = closeSheet;
+      sheet.querySelector("[data-ok]").onclick = async () => {
+        const btn = sheet.querySelector("[data-ok]");
+        btn.disabled = true; btn.textContent = "올리는 중…";
+        try {
+          const files = [];
+          ["body", "inbody", "diet"].forEach((k) => P[k].forEach((u) => files.push({ kind: k, dataUrl: u })));
+          await Store.portalSaveBody(code, {
+            date: sheet.querySelector("#pDate").value,
+            weight: sheet.querySelector("#pWeight").value,
+            memo: sheet.querySelector("#pMemo").value.trim(),
+            photoFiles: files
+          });
+          closeSheet();
+          toast("올렸습니다! 트레이너가 확인할 수 있어요");
+          rerender();
+        } catch (err) {
+          btn.disabled = false; btn.textContent = "올리기";
+          toast(err.message || "저장 실패");
+        }
+      };
+    }
+  });
+}
