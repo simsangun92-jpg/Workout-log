@@ -471,9 +471,13 @@ export const Store = {
   restoreMember(m) { this.db.members.push(m); this.saveLocal(); },
 
   /* ---- body logs ---- */
+  /* log.replace === true : 수정 화면에서 저장. 넘어온 사진·메모·피드백을 그대로 덮어쓴다
+     (사진을 지우거나 바꾸는 수정이 예전 사진에 덮여 되살아나지 않도록).
+     replace 없이 날짜가 겹치는 저장(빠른 기록·회원 링크 업로드)은 예전처럼 사진을 합친다. */
   async saveBodyLog(memberId, log) {
     const m = this.get(memberId);
     if (!m) throw new Error("회원을 찾을 수 없습니다");
+    const replace = log.replace === true;
     const item = {
       id: log.id || uid("b"), date: log.date || todayISO(),
       weight: numOrNull(log.weight), smm: numOrNull(log.smm), fatPct: numOrNull(log.fatPct),
@@ -484,9 +488,15 @@ export const Store = {
     if (idx >= 0) {
       const prev = m.bodyLogs[idx];
       item.id = prev.id;
-      item.photos = mergePhotos(prev.photos, item.photos);
-      if (!item.memo) item.memo = prev.memo;
-      if (!item.feedback) item.feedback = prev.feedback;
+      if (replace) {
+        item.photos = { ...(log.photos || {}) };
+        item.memo = log.memo || "";
+        item.feedback = log.feedback || "";
+      } else {
+        item.photos = mergePhotos(prev.photos, item.photos);
+        if (!item.memo) item.memo = prev.memo;
+        if (!item.feedback) item.feedback = prev.feedback;
+      }
       m.bodyLogs[idx] = item;
     } else m.bodyLogs.push(item);
     m.bodyLogs.sort((a, b) => String(a.date).localeCompare(String(b.date)));

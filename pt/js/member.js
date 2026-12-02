@@ -578,7 +578,7 @@ function photoField(kind, label) {
   return `<div class="field">
     <label>${esc(label)}</label>
     <div class="photo-row" data-photos="${kind}">
-      ${PhotoState[kind].map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" alt=""><button class="photo-del" data-del-photo="${kind}" data-i="${i}">×</button></div>`).join("")}
+      ${PhotoState[kind].map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" alt=""><button type="button" class="photo-del" data-del-photo="${kind}" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join("")}
       <button type="button" class="photo-add" data-pick="${kind}" data-label="${esc(label)}" aria-label="${esc(label)} 추가"><span>＋</span>추가</button>
       <input type="file" accept="image/*" capture="environment" hidden data-file="${kind}" data-src="camera" aria-label="${esc(label)} 촬영">
       <input type="file" accept="image/*" multiple hidden data-file="${kind}" data-src="gallery" aria-label="${esc(label)} 갤러리에서 고르기">
@@ -591,24 +591,29 @@ function repaintPhotos(kind) {
   if (!box) return;
   box.querySelectorAll(".photo-thumb").forEach((n) => n.remove());
   const add = box.querySelector(".photo-add");
-  [...PhotoState[kind]].reverse().forEach((url, ri) => {
-    const i = PhotoState[kind].length - 1 - ri;
+  PhotoState[kind].forEach((url, i) => {
     const d = document.createElement("div");
     d.className = "photo-thumb";
-    d.innerHTML = `<img src="${esc(url)}" alt=""><button class="photo-del" data-del-photo="${kind}" data-i="${i}" aria-label="사진 삭제">×</button>`;
+    d.innerHTML = `<img src="${esc(url)}" alt=""><button type="button" class="photo-del" data-del-photo="${kind}" data-i="${i}" aria-label="사진 삭제">×</button>`;
     box.insertBefore(d, add);
-  });
-  box.querySelectorAll("[data-del-photo]").forEach((b) => {
-    b.onclick = (ev) => {
-      ev.stopPropagation();
-      PhotoState[b.dataset.delPhoto].splice(Number(b.dataset.i), 1);
-      repaintPhotos(b.dataset.delPhoto);
-    };
   });
 }
 
 export function mountBodyForm(member, logId, rerender) {
   const log = logId ? (member.bodyLogs || []).find((l) => l.id === logId) : null;
+  // 기존 사진의 × 버튼까지 지금 바로 동작하도록: 사진 칸마다 삭제를 위임받아 처리한다
+  // (예전에는 repaintPhotos가 사진을 다시 그린 뒤에야 × 가 붙어서, 저장된 사진은 지울 수 없었다)
+  document.querySelectorAll("[data-photos]").forEach((box) => {
+    box.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-del-photo]");
+      if (!b || !box.contains(b)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      PhotoState[b.dataset.delPhoto].splice(Number(b.dataset.i), 1);
+      repaintPhotos(b.dataset.delPhoto);
+    });
+    repaintPhotos(box.dataset.photos);
+  });
   $$("[data-file]").forEach((inp) => {
     inp.addEventListener("change", async () => {
       const kind = inp.dataset.file;
@@ -640,17 +645,20 @@ export function mountBodyForm(member, logId, rerender) {
     if (b.dataset.act === "save-log") {
       b.disabled = true; b.textContent = "저장 중…";
       try {
-        const photos = { };
+        // 세 가지 사진 칸을 항상 함께 보낸다. 비운 칸은 빈 배열로 보내야
+        // 저장된 사진을 지웠을 때 예전 사진이 다시 살아나지 않는다.
+        const photos = {};
         for (const kind of ["body", "inbody", "diet"]) {
           const urls = [];
           for (const item of PhotoState[kind]) {
             if (item.startsWith("data:")) urls.push(await Store.uploadPhoto(item, member));
             else urls.push(item);
           }
-          if (urls.length) photos[kind] = urls;
+          photos[kind] = urls;
         }
         await Store.saveBodyLog(member.id, {
           id: log?.id,
+          replace: !!log, // 몸 기록 수정 화면: 지금 화면에 남은 사진·메모 그대로 덮어쓴다
           date: $("#fDate").value,
           weight: $("#fWeight").value,
           smm: $("#fSmm").value,
