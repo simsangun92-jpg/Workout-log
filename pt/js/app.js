@@ -1,12 +1,12 @@
 /* app.js — 부트·라우터·회원 목록·오늘 현황·설정 */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText } from "./util.js";
-import { Store, Pin, Cloud } from "./store.js";
-import { Workout } from "./workout.js?v=164";
+import { Store, Pin, Cloud } from "./store.js?v=165";
+import { Workout } from "./workout.js?v=165";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
-import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=164";
-import { renderAI, mountAI } from "./ai.js?v=164";
-import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=146";
-import { periodInfo, shortBadge } from "./period.js?v=161";
+import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=165";
+import { renderAI, mountAI } from "./ai.js?v=165";
+import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=165";
+import { periodInfo, shortBadge } from "./period.js?v=165";
 
 const VERSION = "1.7.0";
 let gateUnlocked = false;
