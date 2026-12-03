@@ -8,6 +8,18 @@ import { Store, Cloud, Pin } from "./store.js";
 import { Workout } from "./workout.js";
 import { topBar } from "./ui.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
+import { painLabels } from "./bodymap.js?v=161";
+
+function goalPainBrief(m) {
+  return {
+    goal_weight: m.goalWeight ? String(m.goalWeight).slice(0, 8) : "",
+    goal_due: m.goalDue || "",
+    goal_memo: clip(m.goalMemo, 80),
+    pain: (m.painParts || []).length
+      ? { parts: painLabels(m.painParts), memo: clip(m.painMemo, 80) }
+      : null
+  };
+}
 import { WEIGHT_CHIP, isWeightChip, weightDietContext, latestWeightDate, cacheGet as weightCacheGet, askWeightFeedback } from "./weight-ai.js?v=156";
 
 /* 대화 저장 키 — 전체 AI 탭과 회원별 AI 탭을 분리한다 */
@@ -69,6 +81,7 @@ function memberBrief(m) {
     name: m.name,
     tag: m.tag || "",
     goal: clip(m.goal, 60),
+    ...goalPainBrief(m),
     rounds: total ? `${done}/${total}` : `${done}`,
     remain: total ? total - done : null,
     renewal: rn.total ? { due: rn.due, label: renewalLabel(rn), remain: rn.remain, remain_pct: rn.remainPct, expired: rn.expired } : null,
@@ -91,6 +104,10 @@ function memberDetail(m) {
     name: m.name,
     tag: m.tag || "",
     goal: m.goal || "",
+    ...goalPainBrief(m),
+    pain_history: (m.roundHistory || []).slice(-6).map((h) => ({
+      round: h.round, date: h.date, pain: painLabels(h.painParts || []), goal_note: clip(h.goalNote, 60), goal_done: !!h.goalDone
+    })),
     note: clip(m.note, 200),
     rounds_done: Number(m.roundsDone) || 0,
     rounds_total: Number(m.roundsTotal) || 0,

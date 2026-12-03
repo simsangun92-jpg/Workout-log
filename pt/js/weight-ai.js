@@ -8,6 +8,7 @@
 import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressImage, todayISO } from "./util.js";
 import { photoList, pickPhotoSource } from "./photo.js?v=156";
 import { Store, Cloud, Pin } from "./store.js";
+import { painLabels } from "./bodymap.js?v=161";
 
 export const WEIGHT_CHIP = "전날 식단·오늘 체중 비교 피드백";
 
@@ -108,6 +109,9 @@ export function weightDietContext(member, date, foodNote = "", opts = {}) {
       name: member.name,
       tag: member.tag || "",
       goal: String(member.goal || "").slice(0, 120),
+      goal_weight: member.goalWeight ? String(member.goalWeight).slice(0, 8) : "",
+      goal_due: member.goalDue || "",
+      pain: (member.painParts || []).length ? painLabels(member.painParts) : null,
       rounds: `${Number(member.roundsDone) || 0}/${Number(member.roundsTotal) || 0}`,
       note: String(member.note || "").slice(0, 300),
     },

@@ -6,10 +6,11 @@ import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
 import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=156";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=156";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=161";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=161";
 import { renewalInfo, renewalLabel } from "./renewal.js?v=146";
 import { openShareCard } from "./sharecard.js?v=146";
+import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=161";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
@@ -79,6 +80,9 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
       </div>
     </div>
 
+    ${tab === "ai" ? "" : goalCard(m)}
+    ${tab === "ai" ? "" : painCard(m)}
+
     <div class="seg six mt10" style="display:grid;grid-template-columns:repeat(6,1fr)">
       ${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "active" : ""}">${l}</button>`).join("")}
     </div>
@@ -111,6 +115,206 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
 export function shareUrl(member) {
   const base = location.origin + location.pathname;
   return `${base}?member=${encodeURIComponent(member.shareCode)}`;
+}
+
+/* =========================================================
+   🎯 목표 · 🩺 통증 (회차별 진행)
+   ========================================================= */
+function ddayOf(iso) {
+  if (!iso) return null;
+  const t = new Date(`${iso}T00:00:00`);
+  if (isNaN(t.getTime())) return null;
+  const now = new Date(`${todayISO()}T00:00:00`);
+  return Math.round((t - now) / 86400000);
+}
+
+function roundTitle(h) {
+  return h.round !== null && h.round !== undefined ? `#${h.round}회차` : fmtDate(h.date, true);
+}
+
+function goalProgress(m) {
+  const target = Number(m.goalWeight);
+  if (!Number.isFinite(target) || !target) return null;
+  const logs = (m.bodyLogs || []).filter((l) => l.weight !== null && l.weight !== undefined && l.weight !== "")
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!logs.length) return { target, hasWeight: false };
+  const start = Number(logs[0].weight);
+  const cur = Number(logs[logs.length - 1].weight);
+  const span = start - target;
+  let pct = null;
+  if (Math.abs(span) >= 0.1) pct = Math.max(0, Math.min(100, Math.round(((start - cur) / span) * 100)));
+  return { target, hasWeight: true, start, cur, pct, remain: Math.round((cur - target) * 10) / 10 };
+}
+
+function tagSelHTML(parts) {
+  if (!parts || !parts.length) return `<span class="tiny muted">아픈 부위 없음</span>`;
+  return painLabels(parts).map((lb) => `<span class="pm-tag">${esc(lb)}</span>`).join("");
+}
+
+function goalCard(m) {
+  const gp = goalProgress(m);
+  const dd = ddayOf(m.goalDue);
+  const chips = [];
+  if (m.goalWeight) chips.push(`<span class="tag accent">🎯 ${esc(m.goalWeight)}kg</span>`);
+  if (m.goalDue) {
+    const label = dd === null ? esc(m.goalDue) : dd >= 0 ? `D-${dd}` : `D+${-dd}`;
+    chips.push(`<span class="tag ${dd !== null && dd < 0 ? "danger" : "blue"}">${esc(m.goalDue.replace(/-/g, "."))}${dd === null ? "" : ` · ${label}`}</span>`);
+  }
+  if (gp && gp.hasWeight) {
+    chips.push(`<span class="tag ${gp.remain <= 0 ? "ok" : ""}">${gp.remain <= 0 ? "목표 달성 🎉" : `남은 ${Math.abs(gp.remain)}kg`}</span>`);
+  }
+  return `<div class="card mt10" id="goalCard">
+    <div class="gp-head">
+      <div class="gp-title">🎯 목표</div>
+      <button class="btn sm soft" data-act="goal-edit">${m.goal || m.goalWeight ? "수정" : "설정"}</button>
+    </div>
+    ${m.goal
+      ? `<div class="gp-goal">${esc(m.goal)}</div>`
+      : `<div class="gp-goal empty">목표를 정해 두면 수업·AI가 같이 참고합니다</div>`}
+    ${chips.length ? `<div class="gp-chips">${chips.join("")}</div>` : ""}
+    ${gp && gp.hasWeight && gp.pct !== null ? `<div class="mt10">
+      <div class="gp-bar"><i style="width:${gp.pct}%"></i></div>
+      <div class="tiny muted mt6">시작 ${fmt1(gp.start)}kg → 현재 ${fmt1(gp.cur)}kg · 목표 ${esc(m.goalWeight)}kg <b class="gp-pct">${gp.pct}%</b></div>
+    </div>` : ""}
+    ${m.goalMemo ? `<div class="tiny muted mt8" style="white-space:pre-wrap">${esc(m.goalMemo)}</div>` : ""}
+    ${goalRoundsHTML(m)}
+  </div>`;
+}
+
+function goalRoundsHTML(m) {
+  const hist = Store.roundHistory(m);
+  if (!hist.length) return `<div class="gp-sub mt12">회차별 진행</div><div class="tiny muted mt6">수업을 저장하면 그 회차의 목표 진행 메모가 여기에 쌓입니다.</div>`;
+  const from = Math.max(0, hist.length - 8);
+  const chips = hist.slice(from).map((h, k) => {
+    const i = from + k;
+    const on = i === hist.length - 1;
+    return `<button class="rh-chip${on ? " on" : ""}${h.goalDone ? " done" : ""}${h.goalNote ? " has" : ""}" data-act="goal-round" data-i="${i}">${esc(roundTitle(h).replace("회차", ""))}${h.goalDone ? " ✓" : ""}</button>`;
+  }).join("");
+  return `<div class="gp-sub mt12">회차별 진행 <span class="tiny dim">${hist.length}회차</span></div>
+    <div class="rh-chips">${chips}</div>
+    <div id="goalRoundDetail">${goalRoundDetailHTML(hist, hist.length - 1)}</div>`;
+}
+
+function goalRoundDetailHTML(hist, i) {
+  const h = hist[i];
+  if (!h) return "";
+  return `<div class="rh-panel">
+    <div class="row between">
+      <span class="tiny muted">${esc(roundTitle(h))} · ${esc(fmtDate(h.date, true))}</span>
+      ${h.goalDone ? `<span class="tag ok">단계 달성</span>` : ""}
+    </div>
+    ${h.goalNote ? `<div class="tiny mt6" style="white-space:pre-wrap">${esc(h.goalNote)}</div>` : `<div class="tiny dim mt6">이 회차에 적어 둔 목표 메모가 없습니다</div>`}
+  </div>`;
+}
+
+function painCard(m) {
+  const hist = Store.roundHistory(m);
+  const has = (m.painParts || []).length || m.painMemo;
+  return `<div class="card mt10" id="painCard">
+    <div class="gp-head">
+      <div class="gp-title">🩺 통증 부위</div>
+      <button class="btn sm soft" data-act="pain-edit">${has ? "수정" : "선택"}</button>
+    </div>
+    <div id="painSummary">${painSummaryHTML(m)}</div>
+    <div class="gp-sub mt12">회차별 변화 ${hist.length ? `<span class="tiny dim">${hist.length}회차</span>` : ""}</div>
+    ${hist.length
+      ? `<div class="rh-chips" id="painRoundChips">${hist.map((h, i) => {
+          const t = Store.painTrend(hist, i);
+          return `<button class="rh-chip t-${t?.key || "none"}" data-act="pain-round" data-i="${i}">${esc(roundTitle(h).replace("회차", ""))}</button>`;
+        }).join("")}</div>
+        <div id="painRoundView"></div>`
+      : `<div class="tiny muted mt6">수업을 저장하면 그날의 통증 부위가 회차별로 쌓입니다.</div>`}
+    <div id="painEditor" class="hide"></div>
+  </div>`;
+}
+
+function painSummaryHTML(m) {
+  const parts = m.painParts || [];
+  if (!parts.length && !m.painMemo) return `<div class="tiny muted mt6">특이 통증 없음</div>`;
+  return `<div class="row mt8" style="gap:10px;align-items:flex-start">
+    <div style="width:108px;flex:0 0 108px">${bodyMapHTML(parts, { compact: true })}</div>
+    <div style="min-width:0;flex:1">
+      <div class="pm-tags">${parts.length ? tagSelHTML(parts) : `<span class="tiny muted">부위 선택 없음</span>`}</div>
+      ${m.painMemo ? `<div class="tiny muted mt8" style="white-space:pre-wrap">${esc(m.painMemo)}</div>` : ""}
+      ${m.painUpdated ? `<div class="tiny dim mt6">${esc(String(m.painUpdated).slice(0, 10).replace(/-/g, "."))} 기준</div>` : ""}
+    </div>
+  </div>`;
+}
+
+function painRoundPanel(m, hist, i) {
+  const h = hist[i];
+  if (!h) return "";
+  const t = Store.painTrend(hist, i);
+  const cls = { clear: "ok", better: "blue", same: "", worse: "danger", mix: "danger", start: "", none: "" }[t?.key] || "";
+  const parts = h.painParts || [];
+  return `<div class="rh-panel">
+    <div class="row between">
+      <span class="tiny muted">${esc(roundTitle(h))} · ${esc(fmtDate(h.date, true))}</span>
+      ${t ? `<span class="tag ${cls}">${esc(t.label)}</span>` : ""}
+    </div>
+    ${parts.length
+      ? `<div class="row mt8" style="gap:10px;align-items:flex-start">
+          <div style="width:96px;flex:0 0 96px">${bodyMapHTML(parts, { compact: true })}</div>
+          <div style="min-width:0;flex:1"><div class="pm-tags">${tagSelHTML(parts)}</div>
+          ${h.painMemo ? `<div class="tiny muted mt8" style="white-space:pre-wrap">${esc(h.painMemo)}</div>` : ""}</div>
+        </div>`
+      : `<div class="tiny muted mt6">이 회차는 통증 없음으로 기록됐습니다</div>`}
+  </div>`;
+}
+
+function painEditorHTML(parts, memo) {
+  return `<div class="mt8">
+    ${bodyMapHTML(parts, {})}
+    <div class="pm-tags mt8" id="pmTags">${tagSelHTML(parts)}</div>
+    <div class="field mt10"><label>통증 메모</label>
+      <textarea class="input" id="pmMemo" rows="2" placeholder="예) 스쿼트 시 왼쪽 무릎 찌릿함">${esc(memo || "")}</textarea>
+    </div>
+    <div class="row between mt8">
+      <button class="btn sm" data-act="pain-clear">전체 해제</button>
+      <div class="row" style="gap:6px">
+        <button class="btn sm" data-act="pain-cancel">취소</button>
+        <button class="btn sm primary" data-act="pain-save">저장</button>
+      </div>
+    </div>
+    <p class="hint">아픈 부위를 그림에서 눌러 켜고 끄세요. 좌·우는 회원 신체 기준입니다(정면 그림의 좌는 화면 오른쪽).</p>
+  </div>`;
+}
+
+function goalSheet(m, rerender) {
+  openSheet(`<h3>🎯 목표</h3>
+    <p class="sub">수업 기록·AI가 함께 참고합니다. 체중 목표를 넣으면 몸 기록과 이어서 진행 바를 보여 줍니다.</p>
+    <div class="field"><label>주요 목표</label>
+      <textarea class="input" id="gText" rows="2" placeholder="예) 3개월 안에 -5kg, 허리 통증 없이 스쿼트 60kg">${esc(m.goal || "")}</textarea>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>목표 체중 (kg)</label><input class="input" id="gWeight" inputmode="decimal" value="${esc(m.goalWeight || "")}" placeholder="70"></div>
+      <div class="field"><label>목표 기한</label><input class="input" id="gDue" type="date" value="${esc(m.goalDue || "")}"></div>
+    </div>
+    <div class="field"><label>세부 메모</label>
+      <textarea class="input" id="gMemo" rows="2" placeholder="예) 주 3회 하체, 스쿼트 60kg × 8회">${esc(m.goalMemo || "")}</textarea>
+    </div>
+    <div class="btn-row mt10">
+      <button class="btn" data-cancel>취소</button>
+      <button class="btn primary" data-ok>저장</button>
+    </div>`, {
+    onMount(sheet) {
+      sheet.querySelector("[data-cancel]").onclick = () => closeSheet();
+      sheet.querySelector("[data-ok]").onclick = async () => {
+        const btn = sheet.querySelector("[data-ok]");
+        const text = sheet.querySelector("#gText").value.trim();
+        btn.disabled = true;
+        try {
+          if (text !== (m.goal || "")) await Store.updateMember(m.id, { goal: text });
+          await Store.saveExtras(m.id, {
+            goalWeight: sheet.querySelector("#gWeight").value.trim(),
+            goalDue: sheet.querySelector("#gDue").value,
+            goalMemo: sheet.querySelector("#gMemo").value.trim()
+          });
+          closeSheet(); toast("목표를 저장했습니다"); rerender();
+        } catch (e) { btn.disabled = false; toast(e.message); }
+      };
+    }
+  });
 }
 
 /* 회원별 특이사항 */
@@ -368,6 +572,66 @@ export function mountMemberDetail(member, tab, rerender) {
   }));
 
   const root = $("#view");
+
+  /* 🎯 목표 · 🩺 통증 — 바디맵 토글 · 에디터 · 회차 보기 */
+  const painCardEl = $("#painCard");
+  const goalHist = Store.roundHistory(m);
+  let painSel = new Set(m.painParts || []);
+  let painEditing = false;
+
+  const paintPainSel = () => {
+    const ed = $("#painEditor");
+    if (!ed) return;
+    ed.querySelectorAll("[data-part]").forEach((g) => g.classList.toggle("on", painSel.has(g.dataset.part)));
+    const box = $("#pmTags");
+    if (box) box.innerHTML = tagSelHTML([...painSel]);
+  };
+
+  const openPainEditor = () => {
+    const ed = $("#painEditor");
+    if (!ed) return;
+    painSel = new Set(m.painParts || []);
+    ed.innerHTML = painEditorHTML([...painSel], m.painMemo);
+    ed.classList.remove("hide");
+    $("#painSummary")?.classList.add("hide");
+    painEditing = true;
+    const btn = painCardEl?.querySelector('[data-act="pain-edit"]');
+    if (btn) btn.textContent = "닫기";
+  };
+
+  const closePainEditor = () => {
+    const ed = $("#painEditor");
+    if (ed) { ed.innerHTML = ""; ed.classList.add("hide"); }
+    $("#painSummary")?.classList.remove("hide");
+    painEditing = false;
+    const btn = painCardEl?.querySelector('[data-act="pain-edit"]');
+    if (btn) btn.textContent = (m.painParts || []).length || m.painMemo ? "수정" : "선택";
+  };
+
+  if (painCardEl) {
+    painCardEl.addEventListener("click", (e) => {
+      const regEl = e.target.closest("[data-part]");
+      if (!regEl || !painEditing) return;
+      const id = regEl.dataset.part;
+      if (painSel.has(id)) painSel.delete(id); else painSel.add(id);
+      paintPainSel();
+    });
+  }
+
+  const selectPainRound = (i) => {
+    const box = $("#painRoundView");
+    if (!box) return;
+    $("#painRoundChips")?.querySelectorAll('[data-act="pain-round"]').forEach((c) => c.classList.toggle("on", Number(c.dataset.i) === i));
+    box.innerHTML = painRoundPanel(m, goalHist, i);
+  };
+
+  const selectGoalRound = (i) => {
+    const box = $("#goalRoundDetail");
+    if (!box) return;
+    $("#goalCard")?.querySelectorAll('[data-act="goal-round"]').forEach((c) => c.classList.toggle("on", Number(c.dataset.i) === i));
+    box.innerHTML = goalRoundDetailHTML(goalHist, i);
+  };
+
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act]");
     if (!b) return;
@@ -382,6 +646,23 @@ export function mountMemberDetail(member, tab, rerender) {
       return toast(ok ? "회원 공유 링크를 복사했습니다" : "복사 실패");
     }
     if (act === "edit-member") return editMemberSheet(m, rerender);
+    if (act === "goal-edit") return goalSheet(m, rerender);
+    if (act === "goal-round") return selectGoalRound(Number(b.dataset.i));
+    if (act === "pain-edit") return painEditing ? closePainEditor() : openPainEditor();
+    if (act === "pain-cancel") return closePainEditor();
+    if (act === "pain-clear") { painSel.clear(); return paintPainSel(); }
+    if (act === "pain-round") return selectPainRound(Number(b.dataset.i));
+    if (act === "pain-save") {
+      const memo = $("#pmMemo")?.value.trim() || "";
+      b.disabled = true;
+      try {
+        await Store.saveExtras(m.id, {
+          painParts: [...painSel], painMemo: memo, painUpdated: new Date().toISOString()
+        });
+        toast("통증 부위를 저장했습니다"); rerender();
+      } catch (err) { b.disabled = false; toast(err.message); }
+      return;
+    }
     if (act === "save-ba") return saveBA(m);
     if (act === "del-routine") {
       const r = (m.routines || []).find((x) => x.id === b.dataset.rid);

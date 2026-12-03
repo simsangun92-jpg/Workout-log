@@ -34,6 +34,14 @@ export function defaultMemberFields(m = {}) {
     note: m.note || "",
     archived: !!m.archived,
     createdAt: m.createdAt || new Date().toISOString(),
+    /* 🎯 목표 · 🩺 통증 (서버 app_settings.member_extras 에 회원별로 저장) */
+    goalWeight: m.goalWeight || "",
+    goalDue: m.goalDue || "",
+    goalMemo: m.goalMemo || "",
+    painParts: Array.isArray(m.painParts) ? m.painParts.slice() : [],
+    painMemo: m.painMemo || "",
+    painUpdated: m.painUpdated || "",
+    roundHistory: Array.isArray(m.roundHistory) ? m.roundHistory.slice() : [],
     bodyLogs: m.bodyLogs || [],
     sessions: m.sessions || [],
     routines: m.routines || []
@@ -115,6 +123,68 @@ function rowToNotes(raw) {
       done: !!it.done
     })).filter((it) => it.date && it.content)
   };
+}
+
+/* 목표·통증·회차 스냅샷 — 서버 app_settings.member_extras (회원 id 별)
+ *  { updated_at, members: { [id]: {
+ *      goal_weight, goal_due, goal_memo,
+ *      pain_parts: [], pain_memo, pain_updated,
+ *      history: [{ round, date, pain_parts, pain_memo, goal_note, goal_done }] } } } */
+function rowToExtras(raw) {
+  let obj = raw;
+  if (typeof obj === "string") { try { obj = JSON.parse(obj); } catch { obj = {}; } }
+  if (!obj || typeof obj !== "object") return { updatedAt: "", members: {} };
+  return {
+    updatedAt: obj.updated_at || "",
+    members: obj.members && typeof obj.members === "object" ? obj.members : {}
+  };
+}
+
+function rowToRound(h) {
+  return {
+    round: h?.round === null || h?.round === undefined || h?.round === "" ? null : Number(h.round),
+    date: String(h?.date || ""),
+    painParts: Array.isArray(h?.pain_parts) ? h.pain_parts.map(String) : [],
+    painMemo: String(h?.pain_memo || ""),
+    goalNote: String(h?.goal_note || ""),
+    goalDone: !!h?.goal_done
+  };
+}
+
+function applyExtras(m, e) {
+  m.goalWeight = String(e?.goal_weight || "");
+  m.goalDue = String(e?.goal_due || "");
+  m.goalMemo = String(e?.goal_memo || "");
+  m.painParts = Array.isArray(e?.pain_parts) ? e.pain_parts.map(String) : [];
+  m.painMemo = String(e?.pain_memo || "");
+  m.painUpdated = String(e?.pain_updated || "");
+  m.roundHistory = (Array.isArray(e?.history) ? e.history : []).map(rowToRound).filter((h) => h.date || h.round !== null);
+  return m;
+}
+
+function extrasWire(m) {
+  return {
+    goal_weight: String(m.goalWeight || ""),
+    goal_due: String(m.goalDue || ""),
+    goal_memo: String(m.goalMemo || ""),
+    pain_parts: Array.isArray(m.painParts) ? m.painParts.map(String) : [],
+    pain_memo: String(m.painMemo || ""),
+    pain_updated: String(m.painUpdated || ""),
+    history: (Array.isArray(m.roundHistory) ? m.roundHistory : []).slice(-80).map((h) => ({
+      round: h.round === null || h.round === undefined || h.round === "" ? null : Number(h.round),
+      date: String(h.date || ""),
+      pain_parts: Array.isArray(h.painParts) ? h.painParts.map(String) : [],
+      pain_memo: String(h.painMemo || ""),
+      goal_note: String(h.goalNote || ""),
+      goal_done: !!h.goalDone
+    }))
+  };
+}
+
+function roundSort(a, b) {
+  const ra = a.round ?? Infinity, rb = b.round ?? Infinity;
+  if (ra !== rb) return ra - rb;
+  return String(a.date || "").localeCompare(String(b.date || ""));
 }
 
 function rowToSchedule(raw) {
@@ -223,19 +293,24 @@ export const Store = {
       return m;
     });
     // 오늘 수업·특이사항은 별도 설정값에서 읽는다(PIN 확인 후).
-    let schedule = data.today_schedule ?? null, notes = null;
+    let schedule = data.today_schedule ?? null, notes = null, extrasRaw = null;
     try {
-      const [s, n] = await Promise.all([
+      const [s, n, x] = await Promise.all([
         c.rpc("trainer_setting", { p_pin: String(pin), p_key: "today_schedule" }),
-        c.rpc("trainer_setting", { p_pin: String(pin), p_key: "member_notes" })
+        c.rpc("trainer_setting", { p_pin: String(pin), p_key: "member_notes" }),
+        c.rpc("trainer_setting", { p_pin: String(pin), p_key: "member_extras" })
       ]);
       if (s?.data && s.data.ok) schedule = s.data.value;
       if (n?.data && n.data.ok) notes = n.data.value;
+      if (x?.data && x.data.ok) extrasRaw = x.data.value;
     } catch { /* trainer_setting 이 아직 없으면 시간표·특이사항만 비운다 */ }
+    const extras = rowToExtras(extrasRaw);
+    list.forEach((mem) => applyExtras(mem, extras.members[mem.id]));
     this.db = {
       version: 1, members: list,
       schedule: rowToSchedule(schedule),
       notes: rowToNotes(notes),
+      extras,
       trainer: data.trainer || { name: "심상운", gym: "그라운드피트니스" }
     };
     this.mode = "cloud";
@@ -318,6 +393,85 @@ export const Store = {
     }
     this.saveLocal();
     return m;
+  },
+
+  /* ---- 🎯 목표 · 🩺 통증 · 회차 스냅샷 (기기 간 동기화) ---- */
+  roundHistory(memberOrId) {
+    const m = typeof memberOrId === "string" ? this.get(memberOrId) : memberOrId;
+    return [...(m?.roundHistory || [])].sort(roundSort);
+  },
+
+  /* 서버 저장 후 성공한 경우에만 이 기기 상태를 바꾼다 */
+  async _writeExtras(id, next) {
+    const members = { ...(this.db.extras?.members || {}) };
+    members[id] = extrasWire(next);
+    const payload = { updated_at: new Date().toISOString(), members };
+    if (this.mode === "cloud") {
+      await this.cloudCall("trainer_setting", { p_key: "member_extras", p_value: payload }, "목표·통증 저장");
+    }
+    this.db.extras = { updatedAt: payload.updated_at, members };
+    this.saveLocal();
+  },
+
+  async saveExtras(id, patch = {}) {
+    const m = this.get(id);
+    if (!m) throw new Error("회원을 찾을 수 없습니다");
+    const next = {
+      goalWeight: patch.goalWeight ?? m.goalWeight ?? "",
+      goalDue: patch.goalDue ?? m.goalDue ?? "",
+      goalMemo: patch.goalMemo ?? m.goalMemo ?? "",
+      painParts: patch.painParts ? patch.painParts.slice() : (m.painParts || []).slice(),
+      painMemo: patch.painMemo ?? m.painMemo ?? "",
+      painUpdated: patch.painUpdated ?? m.painUpdated ?? "",
+      roundHistory: patch.roundHistory ? patch.roundHistory.slice() : (m.roundHistory || []).slice()
+    };
+    await this._writeExtras(id, next);
+    Object.assign(m, next);
+    return m;
+  },
+
+  /* 한 회차(수업)의 목표·통증 상태를 남긴다. 같은 회차를 다시 저장하면 생신한다. */
+  async saveRound(id, entry = {}) {
+    const m = this.get(id);
+    if (!m) throw new Error("회원을 찾을 수 없습니다");
+    const round = entry.round === null || entry.round === undefined || entry.round === "" ? null : Number(entry.round);
+    const date = entry.date || todayISO();
+    const painParts = Array.isArray(entry.painParts) ? entry.painParts.slice() : (m.painParts || []).slice();
+    const painMemo = entry.painMemo ?? m.painMemo ?? "";
+    const goalNote = entry.goalNote ?? "";
+    const goalDone = !!entry.goalDone;
+    const keep = (m.roundHistory || []).filter((h) => !(round !== null ? h.round === round : h.round === null && h.date === date));
+    keep.push({ round, date, painParts, painMemo, goalNote, goalDone });
+    keep.sort(roundSort);
+    return this.saveExtras(id, {
+      roundHistory: keep.slice(-80),
+      painParts, painMemo,
+      painUpdated: `${date}T00:00:00`
+    });
+  },
+
+  async deleteRound(id, round, date) {
+    const m = this.get(id);
+    if (!m) return null;
+    const keep = (m.roundHistory || []).filter((h) => !(round !== null && round !== undefined ? h.round === Number(round) : h.round === null && h.date === date));
+    return this.saveExtras(id, { roundHistory: keep });
+  },
+
+  /* 회차별 변화 — 직전 회차 대비 호전/해소/유지/악화 */
+  painTrend(history, index) {
+    const h = history[index];
+    if (!h) return null;
+    const prev = history[index - 1];
+    const now = new Set(h.painParts || []);
+    if (!prev) return now.size ? { key: "start", label: "기록 시작" } : { key: "none", label: "특이 없음" };
+    const before = new Set(prev.painParts || []);
+    const added = [...now].filter((x) => !before.has(x));
+    const gone = [...before].filter((x) => !now.has(x));
+    if (!now.size && before.size) return { key: "clear", label: "해소" };
+    if (added.length && gone.length) return { key: "mix", label: `신규 ${added.length}·호전 ${gone.length}` };
+    if (added.length) return { key: "worse", label: `신규 ${added.length}` };
+    if (gone.length) return { key: "better", label: `호전 ${gone.length}` };
+    return now.size ? { key: "same", label: "유지" } : { key: "none", label: "특이 없음" };
   },
 
   /* ---- 날짜별 회원 특이사항 ---- */
@@ -563,6 +717,17 @@ export const Store = {
       if (res.session?.id) item.id = res.session.id;
     }
     this.saveLocal();
+    // 🎯🩺 이번 회차의 목표·통증 상태를 스냅샷으로 남긴다(실패해도 수업 저장은 유지)
+    try {
+      await this.saveRound(memberId, {
+        round: item.rounds,
+        date: item.date,
+        painParts: session.check?.painParts,
+        painMemo: session.check?.painMemo,
+        goalNote: session.check?.goalNote,
+        goalDone: session.check?.goalDone
+      });
+    } catch (e) { console.warn("회차 목표·통증 스냅샷 저장 실패", e); }
     return item;
   },
 

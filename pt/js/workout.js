@@ -2,6 +2,20 @@
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js";
 import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=149";
 import { Cloud, Pin } from "./store.js";
+import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=161";
+
+/* 🎯🩺 회차 체크 — 이번 수업의 목표·통증 상태 */
+function checkSummary(check) {
+  const parts = check?.painParts || [];
+  const pain = parts.length ? painLabels(parts).join("·") : "특이 통증 없음";
+  const goal = check?.goalNote ? ` · 목표: ${String(check.goalNote).slice(0, 20)}` : "";
+  return `${pain}${goal}`;
+}
+
+function checkTagsHTML(parts) {
+  if (!parts || !parts.length) return `<span class="tiny muted">아픈 부위 없음</span>`;
+  return painLabels(parts).map((lb) => `<span class="pm-tag">${esc(lb)}</span>`).join("");
+}
 
 /* 🎙️ 말로 오늘 수업 내용 정리 상태 — 화면을 다시 그려도 입력·미리보기가 살아 있게 모듈에 둔다 */
 const QI = { text: "", items: null, notes: "", parts: [], ai: false, busy: false, rec: null, listening: false };
@@ -94,6 +108,19 @@ export const Workout = {
         memo: "", exercises: []
       };
     }
+    /* 🎯🩺 이번 회차 체크 — 직전 상태(회원의 현재 통증 · 같은 회차 기록)를 기본으로 불러온다 */
+    const sameRound = (member?.roundHistory || []).slice().reverse().find((h) =>
+      base.rounds != null && base.rounds !== "" ? Number(h.round) === Number(base.rounds) : h.date === base.date
+    );
+    const prevRound = (member?.roundHistory || []).slice().reverse()[0];
+    base.check = {
+      painParts: (sameRound?.painParts || member?.painParts || []).slice(),
+      painMemo: sameRound?.painMemo ?? member?.painMemo ?? "",
+      goalNote: sameRound?.goalNote || "",
+      goalDone: !!sameRound?.goalDone,
+      dirty: false,
+      from: sameRound ? `#${sameRound.round ?? "-"} 기록` : prevRound ? "직전 회차에서 그대로" : "통증 없음"
+    };
     this.draft = base;
     this.prev = this.previousSession(member, base);
     this.draftKey = draftStorageKey(member.id, session?.id || "new");
@@ -119,6 +146,16 @@ export const Workout = {
     if (saved.rounds != null) d.rounds = saved.rounds;
     if (saved.routineName) d.routineName = saved.routineName;
     if (saved.memo != null) d.memo = saved.memo;
+    if (saved.check && typeof saved.check === "object") {
+      d.check = {
+        painParts: Array.isArray(saved.check.painParts) ? saved.check.painParts.map(String) : [],
+        painMemo: saved.check.painMemo || "",
+        goalNote: saved.check.goalNote || "",
+        goalDone: !!saved.check.goalDone,
+        dirty: !!saved.check.dirty,
+        from: "임시저장에서"
+      };
+    }
     if (Array.isArray(saved.exercises)) {
       d.exercises = saved.exercises.map((e) => this.emptyExercise({
         key: e.key, name: e.name, part: e.part, goal: e.goal, rest: e.rest, rir: e.rir, memo: e.memo,
@@ -160,6 +197,13 @@ export const Workout = {
       rounds: d.rounds ?? "",
       routineName: d.routineName || "",
       memo: d.memo || "",
+      check: {
+        painParts: (d.check?.painParts || []).slice(),
+        painMemo: d.check?.painMemo || "",
+        goalNote: d.check?.goalNote || "",
+        goalDone: !!d.check?.goalDone,
+        dirty: !!d.check?.dirty
+      },
       exercises: (d.exercises || []).map((e) => ({
         key: e.key, name: e.name, part: e.part, goal: e.goal, rest: e.rest, rir: e.rir, memo: e.memo,
         sets: (e.sets || []).map((s) => ({ w: s.w ?? "", r: s.r ?? "", done: !!s.done }))
@@ -349,6 +393,19 @@ export const Workout = {
         </div>
       </div>
 
+      <div class="card mb10" id="roundCheckCard">
+        <div class="row between">
+          <div style="min-width:0">
+            <div class="tiny muted">🎯 목표 · 🩺 통증</div>
+            <div class="bold mt6">이번 회차 체크</div>
+          </div>
+          <button class="btn sm soft" data-act="round-check">기록</button>
+        </div>
+        <div class="tiny muted mt6" id="roundCheckLine">${esc(checkSummary(d.check))}</div>
+        ${d.check?.goalDone ? `<div class="mt6"><span class="tag ok">목표 단계 달성 ✓</span></div>` : ""}
+        ${d.check?.dirty ? `<div class="tiny dim mt6">${esc(d.check.from || "이번 회차 직접 기록")}</div>` : `<div class="tiny dim mt6">${esc(d.check?.from || "통증 없음")} · 바뀐 부위만 눌러 저장하세요</div>`}
+      </div>
+
       <div class="qi-card mb10" id="qiCard">
         <div class="qi-head">
           <div class="qi-title">🎙️ 말로 오늘 수업 내용 정리</div>
@@ -425,6 +482,7 @@ export const Workout = {
         return history.back();
       }
       if (act === "save") return this.save();
+      if (act === "round-check") return this.openRoundCheck();
       if (act === "draft-clear") return this.draftDiscard();
       if (act === "copy-summary") {
         const ok = await copyText(this.summaryText(member, d, this.prev));
@@ -652,6 +710,56 @@ export const Workout = {
     });
   },
 
+  /* 🎯🩺 이번 회차 체크 시트 — 직전 상태에서 바뀐 부위만 터치 */
+  openRoundCheck() {
+    const d = this.draft;
+    if (!d) return;
+    const sel = new Set(d.check?.painParts || []);
+    openSheet(`<h3>🎯🩺 이번 회차 체크</h3>
+      <p class="sub">이번 수업 기준으로 저장되고, 회원 상세의 회차별 변화에 그대로 쌓입니다.</p>
+      <div id="rcMap">${bodyMapHTML([...sel], {})}</div>
+      <div class="pm-tags mt8" id="rcTags">${checkTagsHTML([...sel])}</div>
+      <div class="field mt10"><label>통증 메모</label>
+        <textarea class="input" id="rcPainMemo" rows="2" placeholder="예) 레그프레스 후 왼쪽 무뤼 시큰함">${esc(d.check?.painMemo || "")}</textarea>
+      </div>
+      <div class="field"><label>목표 진행 메모</label>
+        <input class="input" id="rcGoalNote" value="${esc(d.check?.goalNote || "")}" placeholder="예) 스우트 50kg 성공, 체중 -1kg">
+      </div>
+      <label class="rc-done"><input type="checkbox" id="rcGoalDone"${d.check?.goalDone ? " checked" : ""}> 이번 회차에 목표 단계 달성</label>
+      <p class="hint">좌·우는 회원 신체 기준입니다(정면 그림의 좌는 화면 오른쪽).</p>
+      <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>저장</button></div>`, {
+      onMount: (sheet) => {
+        const map = sheet.querySelector("#rcMap");
+        map.addEventListener("click", (e) => {
+          const g = e.target.closest("[data-part]");
+          if (!g) return;
+          const id = g.dataset.part;
+          if (sel.has(id)) sel.delete(id); else sel.add(id);
+          map.querySelectorAll("[data-part]").forEach((x) => x.classList.toggle("on", sel.has(x.dataset.part)));
+          sheet.querySelector("#rcTags").innerHTML = checkTagsHTML([...sel]);
+        });
+        sheet.querySelector("[data-cancel]").onclick = closeSheet;
+        sheet.querySelector("[data-ok]").onclick = () => {
+          d.check = {
+            painParts: [...sel],
+            painMemo: sheet.querySelector("#rcPainMemo").value.trim(),
+            goalNote: sheet.querySelector("#rcGoalNote").value.trim(),
+            goalDone: sheet.querySelector("#rcGoalDone").checked,
+            dirty: true,
+            from: "이번 회차 직접 기록"
+          };
+          closeSheet();
+          this.draftSave();
+          this.dirty = true;
+          this.updateDraftUI();
+          const line = document.getElementById("roundCheckLine");
+          if (line) line.textContent = checkSummary(d.check);
+          toast("이번 회차 체크를 담았습니다");
+        };
+      }
+    });
+  },
+
   async save() {
     const d = this.draft;
     if (!d.exercises.length) return toast("종목을 1개 이상 넣어 주세요");
@@ -671,7 +779,13 @@ export const Workout = {
         sets: e.sets.map((s) => ({ w: s.w, r: s.r, done: !!s.done }))
       })),
       volume: this.volume(d.exercises),
-      prevVolume: this.prev ? this.volume(this.prev.exercises) : null
+      prevVolume: this.prev ? this.volume(this.prev.exercises) : null,
+      check: d.check ? {
+        painParts: (d.check.painParts || []).slice(),
+        painMemo: d.check.painMemo || "",
+        goalNote: d.check.goalNote || "",
+        goalDone: !!d.check.goalDone
+      } : null
     };
     try {
       const saved = await this.saveHandler(payload);
@@ -1006,6 +1120,8 @@ function qiContext(member, date) {
     member: {
       name: member?.name || "",
       goal: String(member?.goal || "").slice(0, 80),
+      goal_weight: member?.goalWeight ? String(member.goalWeight).slice(0, 8) : "",
+      pain: (member?.painParts || []).length ? painLabels(member.painParts) : null,
       rounds_done: member?.roundsDone ?? 0,
       rounds_total: member?.roundsTotal ?? 0
     },
