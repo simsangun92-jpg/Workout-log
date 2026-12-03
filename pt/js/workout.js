@@ -963,7 +963,23 @@ function qiAiItems(parsed) {
   }).filter(Boolean);
 }
 
-/* {"reply":"..."} 안에 들어온 JSON 문자열을 꺼낸다(코드블록·설명이 붙어도) */
+/* 문자열 값 안에 들어간 날것의 줄바꿈·탭을 \n·\t 로 되돌린다(AI가 예쁘게 줄바꿈해 보낸 경우) */
+function qiRepairJson(s) {
+  let out = "", inStr = false, esc = false;
+  for (const ch of String(s || "")) {
+    if (esc) { out += ch; esc = false; continue; }
+    if (ch === "\\") { out += ch; esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; out += ch; continue; }
+    if (inStr && (ch === "\n" || ch === "\r" || ch === "\t")) {
+      out += ch === "\t" ? "\\t" : "\\n";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/* {"reply":"..."} 안에 들어온 JSON 문자열을 꺼낸다(코드블록·설명·날줄바꿈이 있어도) */
 function qiParseJson(text) {
   let s = String(text || "").trim();
   if (!s) return null;
@@ -971,7 +987,9 @@ function qiParseJson(text) {
   const i = s.indexOf("{");
   const j = s.lastIndexOf("}");
   if (i < 0 || j <= i) return null;
-  try { return JSON.parse(s.slice(i, j + 1)); } catch { return null; }
+  const body = s.slice(i, j + 1);
+  try { return JSON.parse(body); } catch { /* 아래에서 복구 시도 */ }
+  try { return JSON.parse(qiRepairJson(body)); } catch { return null; }
 }
 
 /* 회원·직전 수업 정보 — AI가 종목명·무게를 깔끔하게 맞추는 데 쓰는 최소 컨텍스트 */
