@@ -402,15 +402,19 @@ export const Store = {
   },
 
   /* 서버 저장 후 성공한 경우에만 이 기기 상태를 바꾼다 */
-  async _writeExtras(id, next) {
-    const members = { ...(this.db.extras?.members || {}) };
-    members[id] = extrasWire(next);
+  async _writeExtrasMap(members, where = "목표·통증 저장") {
     const payload = { updated_at: new Date().toISOString(), members };
     if (this.mode === "cloud") {
-      await this.cloudCall("trainer_setting", { p_key: "member_extras", p_value: payload }, "목표·통증 저장");
+      await this.cloudCall("trainer_setting", { p_key: "member_extras", p_value: payload }, where);
     }
     this.db.extras = { updatedAt: payload.updated_at, members };
     this.saveLocal();
+  },
+
+  async _writeExtras(id, next) {
+    const members = { ...(this.db.extras?.members || {}) };
+    members[id] = extrasWire(next);
+    await this._writeExtrasMap(members);
   },
 
   async saveExtras(id, patch = {}) {
@@ -619,6 +623,12 @@ export const Store = {
     if (i < 0) return;
     const [m] = this.db.members.splice(i, 1);
     if (this.mode === "cloud") await this.cloudCall("trainer_delete_member", { p_id: id }, "회원 삭제");
+    // 회원을 지우면 목표·통증 기록도 함께 정리한다
+    const members = { ...(this.db.extras?.members || {}) };
+    if (members[id]) {
+      delete members[id];
+      try { await this._writeExtrasMap(members, "목표·통증 정리"); } catch { /* 지우기는 이미 끝났다 */ }
+    }
     this.saveLocal();
     return m;
   },
