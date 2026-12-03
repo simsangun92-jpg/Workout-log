@@ -808,10 +808,11 @@ export const Store = {
     const tick = async () => {
       if (document.hidden || busy) return;
       busy = true;
-      const before = JSON.stringify(this.db?.members || []) + JSON.stringify(this.db?.schedule || {}) + JSON.stringify(this.db?.notes || {});
+      const sig = () => JSON.stringify(this.db?.members || []) + JSON.stringify(this.db?.schedule || {}) + JSON.stringify(this.db?.notes || {}) + JSON.stringify(this.db?.extras || {});
+      const before = sig();
       try {
         await this.cloudLoad(Pin.get());
-        if (JSON.stringify(this.db?.members || []) + JSON.stringify(this.db?.schedule || {}) + JSON.stringify(this.db?.notes || {}) !== before) onChange();
+        if (sig() !== before) onChange();
       } catch {}
       busy = false;
     };

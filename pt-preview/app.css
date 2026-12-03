@@ -754,8 +754,8 @@ nav.bottom{
 .pm-sil{fill:#2b2e35;stroke:#3d414a;stroke-width:.8}
 .pm-limb{fill:none;stroke:#2b2e35;stroke-linecap:round;stroke-linejoin:round}
 .pm-reg{cursor:pointer}
-.pm-reg .pm-f{fill:rgba(255,255,255,.045);stroke:rgba(255,255,255,.12);stroke-width:.7}
-.pm-reg .pm-l{stroke:rgba(255,255,255,.12);stroke-linecap:round}
+.pm-reg .pm-f{fill:rgba(255,255,255,.035);stroke:rgba(255,255,255,.085);stroke-width:.7}
+.pm-reg .pm-l{stroke:rgba(255,255,255,.085);stroke-linecap:round}
 .pm-reg.on .pm-f{fill:rgba(239,68,68,.72);stroke:#fca5a5;stroke-width:.9}
 .pm-reg.on .pm-l{stroke:rgba(239,68,68,.85)}
 .pm-wrap.compact .pm-reg:not(.on){pointer-events:none}

@@ -36,8 +36,8 @@ export function painLabels(ids = []) {
 
 /* ---------------- 그림 ---------------- */
 const SIL = `
-<ellipse class="pm-sil" cx="60" cy="17" rx="11.5" ry="13"/>
-<path class="pm-sil" d="M54 27h12v7H54z"/>
+<ellipse class="pm-sil" cx="60" cy="16.5" rx="12" ry="14"/>
+<path class="pm-sil" d="M54 27h12v8H54z"/>
 <path class="pm-sil" d="M40 44C41 37 48 33 54 32h12c6 1 13 5 14 12 1 8-1 14-2 22s-2 16-3 24c-1 10-1 20-1 28v8c0 4-6 6-14 6s-14-2-14-6v-8c0-8 0-18-1-28-1-8-2-16-3-24-1-8-3-14-2-22Z"/>
 <path class="pm-limb" d="M42 46 37 82 33 114" stroke-width="9"/>
 <path class="pm-limb" d="M78 46 83 82 87 114" stroke-width="9"/>
@@ -58,8 +58,8 @@ const l = (h) => `<g class="pm-l">${h}</g>`;
 
 const FRONT = [
   reg("neck", f('<rect x="53.5" y="29" width="13" height="8" rx="3.5"/>')),
-  reg("shoulder_l", f('<ellipse cx="76" cy="44" rx="8" ry="6.2"/>')),
-  reg("shoulder_r", f('<ellipse cx="44" cy="44" rx="8" ry="6.2"/>')),
+  reg("shoulder_l", f('<ellipse cx="74" cy="45.5" rx="7.6" ry="6.6"/>')),
+  reg("shoulder_r", f('<ellipse cx="46" cy="45.5" rx="7.6" ry="6.6"/>')),
   reg("chest", f('<rect x="48" y="48" width="24" height="21" rx="6"/>')),
   reg("abdomen", f('<rect x="49" y="70" width="22" height="21" rx="6"/>')),
   reg("pelvis", f('<rect x="47" y="94" width="26" height="22" rx="7"/>')),
@@ -81,8 +81,8 @@ const NECK_B = reg("neck", f('<rect x="53.5" y="29" width="13" height="8" rx="3.
 
 const BACK = [
   NECK_B,
-  reg("shoulder_l", f('<ellipse cx="44" cy="45" rx="8.4" ry="6.4"/>')),
-  reg("shoulder_r", f('<ellipse cx="76" cy="45" rx="8.4" ry="6.4"/>')),
+  reg("shoulder_l", f('<ellipse cx="46" cy="45.5" rx="7.6" ry="6.6"/>')),
+  reg("shoulder_r", f('<ellipse cx="74" cy="45.5" rx="7.6" ry="6.6"/>')),
   reg("upper_back", f('<rect x="48" y="48" width="24" height="24" rx="6"/>')),
   reg("low_back", f('<rect x="49" y="74" width="22" height="19" rx="6"/>')),
   reg("glute_l", f('<ellipse cx="54" cy="112" rx="9" ry="8.4"/>')),

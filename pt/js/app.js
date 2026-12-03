@@ -947,6 +947,9 @@ function startSyncOnce() {
     const r = parse();
     if (r.view === "portal" || r.view === "session" || r.view === "bodyForm" || r.view === "ai") return;
     if (r.view === "member" && r.tab === "ai") return; // 회원 AI 탭에서 대화 중 재렌더 방지
+    // 바디맵·목표를 고치는 중이거나 창이 떠 있으면 동기화가 화면을 갈아엎지 않게 한다
+    if (document.querySelector(".sheet-back")) return;
+    if (r.view === "member" && document.querySelector("#painEditor:not(.hide)")) return;
     route();
   });
 }
