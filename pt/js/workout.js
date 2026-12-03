@@ -667,15 +667,6 @@ export const Workout = {
     openSheet(html, {
       onMount(sheet) {
         setTimeout(() => sheet.querySelector("#exName")?.focus(), 120);
-        const rng = sheet.querySelector("#rcIntensity");
-        const touched = document.createElement("input");
-        touched.type = "hidden"; touched.id = "rcIntTouched";
-        touched.value = d.check?.intensity == null ? "0" : "1";
-        sheet.appendChild(touched);
-        rng?.addEventListener("input", () => {
-          touched.value = "1";
-          sheet.querySelector("#rcIntVal").textContent = `${rng.value}/10`;
-        });
         sheet.querySelector("[data-cancel]").onclick = closeSheet;
         sheet.querySelector("[data-ok]").onclick = () => {
           const name = sheet.querySelector("#exName").value.trim();
@@ -709,15 +700,6 @@ export const Workout = {
       <div class="field"><label>목표</label><input class="input" id="exGoal" value="${esc(ex.goal || "")}" placeholder="3 x 10~12"></div>
       <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>저장</button></div>`, {
       onMount(sheet) {
-        const rng = sheet.querySelector("#rcIntensity");
-        const touched = document.createElement("input");
-        touched.type = "hidden"; touched.id = "rcIntTouched";
-        touched.value = d.check?.intensity == null ? "0" : "1";
-        sheet.appendChild(touched);
-        rng?.addEventListener("input", () => {
-          touched.value = "1";
-          sheet.querySelector("#rcIntVal").textContent = `${rng.value}/10`;
-        });
         sheet.querySelector("[data-cancel]").onclick = closeSheet;
         sheet.querySelector("[data-ok]").onclick = () => {
           const name = sheet.querySelector("#exName").value.trim();
@@ -755,15 +737,6 @@ export const Workout = {
       <p class="hint">좌·우는 회원 신체 기준입니다(정면 그림의 좌는 화면 오른쪽).</p>
       <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>저장</button></div>`, {
       onMount: (sheet) => {
-        const map = sheet.querySelector("#rcMap");
-        map.addEventListener("click", (e) => {
-          const g = e.target.closest("[data-part]");
-          if (!g) return;
-          const id = g.dataset.part;
-          if (sel.has(id)) sel.delete(id); else sel.add(id);
-          map.querySelectorAll("[data-part]").forEach((x) => x.classList.toggle("on", sel.has(x.dataset.part)));
-          sheet.querySelector("#rcTags").innerHTML = checkTagsHTML([...sel]);
-        });
         const rng = sheet.querySelector("#rcIntensity");
         const touched = document.createElement("input");
         touched.type = "hidden"; touched.id = "rcIntTouched";
@@ -772,6 +745,15 @@ export const Workout = {
         rng?.addEventListener("input", () => {
           touched.value = "1";
           sheet.querySelector("#rcIntVal").textContent = `${rng.value}/10`;
+        });
+        const map = sheet.querySelector("#rcMap");
+        map.addEventListener("click", (e) => {
+          const g = e.target.closest("[data-part]");
+          if (!g) return;
+          const id = g.dataset.part;
+          if (sel.has(id)) sel.delete(id); else sel.add(id);
+          map.querySelectorAll("[data-part]").forEach((x) => x.classList.toggle("on", sel.has(x.dataset.part)));
+          sheet.querySelector("#rcTags").innerHTML = checkTagsHTML([...sel]);
         });
         sheet.querySelector("[data-cancel]").onclick = closeSheet;
         sheet.querySelector("[data-ok]").onclick = () => {
