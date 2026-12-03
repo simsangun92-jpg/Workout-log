@@ -186,14 +186,14 @@ function goalCard(m) {
 
 function goalRoundsHTML(m) {
   const hist = Store.roundHistory(m);
-  if (!hist.length) return `<div class="gp-sub mt12">회차별 진행</div><div class="tiny muted mt6">수업을 저장하면 그 회차의 목표 진행 메모가 여기에 쌓입니다.</div>`;
+  if (!hist.length) return `<div class="gp-sub mt12">회차별 목표 진행</div><div class="tiny muted mt6">수업을 저장하면 그 회차의 목표 진행 메모가 여기에 쌓입니다.</div>`;
   const from = Math.max(0, hist.length - 8);
   const chips = hist.slice(from).map((h, k) => {
     const i = from + k;
     const on = i === hist.length - 1;
     return `<button class="rh-chip${on ? " on" : ""}${h.goalDone ? " done" : ""}${h.goalNote ? " has" : ""}" data-act="goal-round" data-i="${i}">${esc(roundTitle(h).replace("회차", ""))}${h.goalDone ? " ✓" : ""}</button>`;
   }).join("");
-  return `<div class="gp-sub mt12">회차별 진행 <span class="tiny dim">${hist.length}회차</span></div>
+  return `<div class="gp-sub mt12">회차별 목표 진행 <span class="tiny dim">${hist.length}회차</span></div>
     <div class="rh-chips">${chips}</div>
     <div id="goalRoundDetail">${goalRoundDetailHTML(hist, hist.length - 1)}</div>`;
 }
@@ -219,15 +219,17 @@ function painCard(m) {
       <button class="btn sm soft" data-act="pain-edit">${has ? "수정" : "선택"}</button>
     </div>
     <div id="painSummary">${painSummaryHTML(m)}</div>
-    <div class="gp-sub mt12">회차별 변화 ${hist.length ? `<span class="tiny dim">${hist.length}회차</span>` : ""}</div>
-    ${hist.length
-      ? `<div class="rh-chips" id="painRoundChips">${hist.map((h, i) => {
-          const t = Store.painTrend(hist, i);
-          return `<button class="rh-chip t-${t?.key || "none"}" data-act="pain-round" data-i="${i}">${esc(roundTitle(h).replace("회차", ""))}</button>`;
-        }).join("")}</div>
-        <div id="painRoundView"></div>`
-      : `<div class="tiny muted mt6">수업을 저장하면 그날의 통증 부위가 회차별로 쌓입니다.</div>`}
     <div id="painEditor" class="hide"></div>
+    <div id="painHistory">
+      <div class="gp-sub mt12">회차별 통증 변화 ${hist.length ? `<span class="tiny dim">${hist.length}회차</span>` : ""}</div>
+      ${hist.length
+        ? `<div class="rh-chips" id="painRoundChips">${hist.map((h, i) => {
+            const t = Store.painTrend(hist, i);
+            return `<button class="rh-chip t-${t?.key || "none"}" data-act="pain-round" data-i="${i}">${esc(roundTitle(h).replace("회차", ""))}</button>`;
+          }).join("")}</div>
+          <div id="painRoundView"></div>`
+        : `<div class="tiny muted mt6">수업을 저장하면 그날의 통증 부위가 회차별로 쌓입니다.</div>`}
+    </div>
   </div>`;
 }
 
@@ -688,6 +690,7 @@ export function mountMemberDetail(member, tab, rerender) {
     ed.innerHTML = painEditorHTML([...painSel], m.painMemo);
     ed.classList.remove("hide");
     $("#painSummary")?.classList.add("hide");
+    $("#painHistory")?.classList.add("hide");
     painEditing = true;
     const btn = painCardEl?.querySelector('[data-act="pain-edit"]');
     if (btn) btn.textContent = "닫기";
@@ -697,6 +700,7 @@ export function mountMemberDetail(member, tab, rerender) {
     const ed = $("#painEditor");
     if (ed) { ed.innerHTML = ""; ed.classList.add("hide"); }
     $("#painSummary")?.classList.remove("hide");
+    $("#painHistory")?.classList.remove("hide");
     painEditing = false;
     const btn = painCardEl?.querySelector('[data-act="pain-edit"]');
     if (btn) btn.textContent = (m.painParts || []).length || m.painMemo ? "수정" : "선택";

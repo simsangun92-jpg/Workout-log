@@ -120,7 +120,7 @@ export const Workout = {
       goalNote: sameRound?.goalNote || "",
       goalDone: !!sameRound?.goalDone,
       dirty: false,
-      from: sameRound ? `#${sameRound.round ?? "-"} 기록` : prevRound ? "직전 회차에서 그대로" : "통증 없음"
+      from: sameRound ? `#${sameRound.round ?? "-"} 기록에서` : prevRound ? "직전 회차에서 그대로" : "회원 현재 상태에서"
     };
     this.draft = base;
     this.prev = this.previousSession(member, base);

@@ -21,6 +21,17 @@ function writeJSON(key, value) {
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
+/* 키 순서에 흔들리지 않는 비교용 문자열(서버 jsonb 는 키 순서를 바꿔 돌려준다) */
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === "object") {
+    const out = {};
+    Object.keys(v).sort().forEach((k) => { out[k] = canon(v[k]); });
+    return out;
+  }
+  return v;
+}
+
 export function defaultMemberFields(m = {}) {
   return {
     id: m.id || uid("m"),
@@ -839,11 +850,14 @@ export const Store = {
     const tick = async () => {
       if (document.hidden || busy) return;
       busy = true;
-      const sig = () => JSON.stringify(this.db?.members || []) + JSON.stringify(this.db?.schedule || {}) + JSON.stringify(this.db?.notes || {}) + JSON.stringify(this.db?.extras || {});
+      const sig = () => canon({
+        members: this.db?.members || [], schedule: this.db?.schedule || {},
+        notes: this.db?.notes || {}, extras: this.db?.extras || {}
+      });
       const before = sig();
       try {
         await this.cloudLoad(Pin.get());
-        if (sig() !== before) onChange();
+        if (JSON.stringify(sig()) !== JSON.stringify(before)) onChange();
       } catch {}
       busy = false;
     };
