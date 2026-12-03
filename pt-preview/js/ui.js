@@ -64,7 +64,6 @@ export function memberHeadline(member) {
         <span class="portal-name" style="font-size:20px">${esc(member.name)}</span>
         ${member.tag ? `<span class="tag accent">${esc(member.tag)}</span>` : ""}
       </div>
-      ${member.goal ? `<div class="small muted mt6">${esc(member.goal)}</div>` : ""}
     </div>
     <div style="text-align:right;flex-shrink:0">
       <div class="rounds"><b>${done}</b> / ${total || "–"}회</div>

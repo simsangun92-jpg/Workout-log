@@ -1,11 +1,12 @@
 /* app.js — 부트·라우터·회원 목록·오늘 현황·설정 */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText } from "./util.js";
 import { Store, Pin, Cloud } from "./store.js";
-import { Workout } from "./workout.js?v=161";
+import { Workout } from "./workout.js?v=162";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
-import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=161";
-import { renderAI, mountAI } from "./ai.js?v=161";
+import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=162";
+import { renderAI, mountAI } from "./ai.js?v=162";
 import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=146";
+import { periodInfo, shortBadge } from "./period.js?v=161";
 
 const VERSION = "1.7.0";
 let gateUnlocked = false;
@@ -466,12 +467,15 @@ function scheduleCard(item) {
   const past = !item.done && item.date === todayISO() && String(item.time) < nowHM();
   const go = m ? `#/m/${m.id}` : "#/";
   const checkAttr = `${esc(item.date)}|${esc(item.time)}|${esc(item.memberId || "")}`;
+  const pinfo = m ? periodInfo(m) : null;
+  const pbadge = pinfo ? `<span class="tag ${pinfo.phase.tone}">${esc(shortBadge(pinfo))}</span>` : "";
   return `<div class="sched-card${item.done ? " done" : ""}${past ? " past" : ""}" data-go="${go}">
     <span class="sched-time">${esc(item.time)}</span>
     <div class="grow" style="min-width:0">
       <div class="sched-name">${esc(name)}
         ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))}</span>` : ""}
         ${m ? `<span class="tag">${esc(m.tag || "PT")}</span>` : ""}
+        ${pbadge}
       </div>
       <div class="sched-meta">
         ${item.focus ? `<span>${esc(item.focus)}</span> · ` : ""}${m ? `<b>${done}/${total || "–"}</b>회` : "회원 연결 없음"}${item.rounds ? ` · 캘린더 #${esc(item.rounds)}` : ""}
@@ -496,7 +500,8 @@ function memberCard(m) {
     ${avatar(m)}
     <div class="grow">
       <div class="member-name">${esc(m.name)} ${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ""}
-        ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))}</span>` : ""}</div>
+        ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))}</span>` : ""}
+        ${(() => { const pi2 = periodInfo(m); return pi2 ? `<span class="tag ${pi2.phase.tone}">${esc(shortBadge(pi2))}</span>` : ""; })()}</div>
       <div class="member-meta">
         ${last ? `<span>최근 수업 <b style="color:var(--text2)">${esc(fmtDate(last.date, true))}</b> · ${esc(Workout.focus(last.exercises))}${last.rounds ? ` · #${esc(last.rounds)}` : ""}</span>`
           : `<span style="color:var(--dim)">수업 기록 없음</span>`}

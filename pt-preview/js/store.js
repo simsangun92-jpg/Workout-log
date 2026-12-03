@@ -42,6 +42,7 @@ export function defaultMemberFields(m = {}) {
     painMemo: m.painMemo || "",
     painUpdated: m.painUpdated || "",
     roundHistory: Array.isArray(m.roundHistory) ? m.roundHistory.slice() : [],
+    period: m.period && typeof m.period === "object" ? { ...m.period } : { on: false, start: "", cycle: 28, len: 5, symptoms: [] },
     bodyLogs: m.bodyLogs || [],
     sessions: m.sessions || [],
     routines: m.routines || []
@@ -151,6 +152,17 @@ function rowToRound(h) {
   };
 }
 
+function rowToPeriod(p) {
+  if (!p || typeof p !== "object") return { on: false, start: "", cycle: 28, len: 5, symptoms: [] };
+  return {
+    on: !!p.on,
+    start: String(p.start || ""),
+    cycle: Number(p.cycle) || 28,
+    len: Number(p.len) || 5,
+    symptoms: Array.isArray(p.symptoms) ? p.symptoms.map(String) : []
+  };
+}
+
 function applyExtras(m, e) {
   m.goalWeight = String(e?.goal_weight || "");
   m.goalDue = String(e?.goal_due || "");
@@ -159,6 +171,7 @@ function applyExtras(m, e) {
   m.painMemo = String(e?.pain_memo || "");
   m.painUpdated = String(e?.pain_updated || "");
   m.roundHistory = (Array.isArray(e?.history) ? e.history : []).map(rowToRound).filter((h) => h.date || h.round !== null);
+  m.period = rowToPeriod(e?.period);
   return m;
 }
 
@@ -170,6 +183,13 @@ function extrasWire(m) {
     pain_parts: Array.isArray(m.painParts) ? m.painParts.map(String) : [],
     pain_memo: String(m.painMemo || ""),
     pain_updated: String(m.painUpdated || ""),
+    period: {
+      on: !!m.period?.on,
+      start: String(m.period?.start || ""),
+      cycle: Number(m.period?.cycle) || 28,
+      len: Number(m.period?.len) || 5,
+      symptoms: Array.isArray(m.period?.symptoms) ? m.period.symptoms.map(String) : []
+    },
     history: (Array.isArray(m.roundHistory) ? m.roundHistory : []).slice(-80).map((h) => ({
       round: h.round === null || h.round === undefined || h.round === "" ? null : Number(h.round),
       date: String(h.date || ""),
@@ -427,7 +447,8 @@ export const Store = {
       painParts: patch.painParts ? patch.painParts.slice() : (m.painParts || []).slice(),
       painMemo: patch.painMemo ?? m.painMemo ?? "",
       painUpdated: patch.painUpdated ?? m.painUpdated ?? "",
-      roundHistory: patch.roundHistory ? patch.roundHistory.slice() : (m.roundHistory || []).slice()
+      roundHistory: patch.roundHistory ? patch.roundHistory.slice() : (m.roundHistory || []).slice(),
+      period: patch.period ? { ...patch.period } : (m.period ? { ...m.period } : { on: false, start: "", cycle: 28, len: 5, symptoms: [] })
     };
     await this._writeExtras(id, next);
     Object.assign(m, next);

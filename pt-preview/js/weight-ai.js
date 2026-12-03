@@ -9,6 +9,7 @@ import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressIma
 import { photoList, pickPhotoSource } from "./photo.js?v=156";
 import { Store, Cloud, Pin } from "./store.js";
 import { painLabels } from "./bodymap.js?v=161";
+import { periodInfo, symptomLabels } from "./period.js?v=161";
 
 export const WEIGHT_CHIP = "전날 식단·오늘 체중 비교 피드백";
 
@@ -112,6 +113,10 @@ export function weightDietContext(member, date, foodNote = "", opts = {}) {
       goal_weight: member.goalWeight ? String(member.goalWeight).slice(0, 8) : "",
       goal_due: member.goalDue || "",
       pain: (member.painParts || []).length ? painLabels(member.painParts) : null,
+      period: (() => {
+        const pi = periodInfo(member);
+        return pi ? { phase: pi.phase.label, day: pi.day, water_retention: ["luteal", "menstrual"].includes(pi.phase.key), symptoms: symptomLabels(pi.symptoms) } : null;
+      })(),
       rounds: `${Number(member.roundsDone) || 0}/${Number(member.roundsTotal) || 0}`,
       note: String(member.note || "").slice(0, 300),
     },

@@ -9,6 +9,7 @@ import { Workout } from "./workout.js";
 import { topBar } from "./ui.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
 import { painLabels } from "./bodymap.js?v=161";
+import { periodInfo, symptomLabels } from "./period.js?v=161";
 
 function goalPainBrief(m) {
   return {
@@ -17,7 +18,16 @@ function goalPainBrief(m) {
     goal_memo: clip(m.goalMemo, 80),
     pain: (m.painParts || []).length
       ? { parts: painLabels(m.painParts), memo: clip(m.painMemo, 80) }
-      : null
+      : null,
+    period: (() => {
+      const pi = periodInfo(m);
+      if (!pi) return null;
+      return {
+        phase: pi.phase.label, day: pi.day, cycle: pi.cycle,
+        guide: pi.phase.move, symptoms: symptomLabels(pi.symptoms),
+        next_start: pi.nextStart
+      };
+    })()
   };
 }
 import { WEIGHT_CHIP, isWeightChip, weightDietContext, latestWeightDate, cacheGet as weightCacheGet, askWeightFeedback } from "./weight-ai.js?v=156";

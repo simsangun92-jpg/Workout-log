@@ -6,11 +6,12 @@ import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
 import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=161";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=161";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=162";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=162";
 import { renewalInfo, renewalLabel } from "./renewal.js?v=146";
 import { openShareCard } from "./sharecard.js?v=146";
-import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=161";
+import { bodyMapHTML, painLabels } from "./bodymap.js?v=161";
+import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=161";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
@@ -69,6 +70,7 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
       <div class="row mt10" style="gap:6px;flex-wrap:wrap">
         ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))} 님과 회차 공유</span>` : ""}
         ${rn.due ? `<span class="tag danger">🔔 ${renewalLabel(rn)}</span>` : ""}
+        ${periodInfo(m) ? `<span class="tag ${periodInfo(m).phase.tone}">${esc(shortBadge(periodInfo(m)))}</span>` : ""}
         ${latestLog(m) ? `<span class="tag">최근 체중 ${fmt1(val(latestLog(m), "weight"))}kg</span>` : ""}
         ${firstLast(m, "weight").delta !== null ? `<span class="tag ${firstLast(m, "weight").delta < 0 ? "blue" : "ok"}">첫날 대비 ${fmtDelta(firstLast(m, "weight").delta, 1, "kg")}</span>` : ""}
         ${(m.sessions || []).length ? `<span class="tag">수업 ${(m.sessions || []).length}회</span>` : ""}
@@ -82,6 +84,7 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
 
     ${tab === "ai" ? "" : goalCard(m)}
     ${tab === "ai" ? "" : painCard(m)}
+    ${tab === "ai" ? "" : periodCard(m)}
 
     <div class="seg six mt10" style="display:grid;grid-template-columns:repeat(6,1fr)">
       ${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? "active" : ""}">${l}</button>`).join("")}
@@ -280,6 +283,82 @@ function painEditorHTML(parts, memo) {
   </div>`;
 }
 
+/* ---------- 🌸 생리 케어 ---------- */
+function periodCard(m) {
+  const info = periodInfo(m);
+  if (!info) {
+    const off = normalizePeriod(m.period);
+    return `<button class="gp-link mt10" data-act="period-edit">🌸 생리 케어 프로그램 ${off.start ? "· 꺼둠" : "설정"}</button>`;
+  }
+  const p = info.phase;
+  return `<div class="card mt10" id="periodCard">
+    <div class="gp-head">
+      <div class="gp-title">🌸 생리 케어</div>
+      <div class="row" style="gap:6px">
+        <button class="btn sm soft" data-act="period-today">오늘 시작</button>
+        <button class="btn sm soft" data-act="period-edit">설정</button>
+      </div>
+    </div>
+    <div class="row between mt8" style="gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="tag ${p.tone}">${esc(info.badge)}</span>
+      <span class="tiny muted">주기 ${info.cycle}일 · 다음 ${esc(String(info.nextStart).slice(5).replace("-", "."))}${info.dday >= 0 ? ` (D-${info.dday})` : ""}</span>
+    </div>
+    ${info.symptomText.length ? `<div class="pm-tags mt8">${info.symptomText.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>` : ""}
+    <div class="pc-guide mt10">
+      <div class="pc-g"><b>운동</b><span>${esc(p.workout[0])}</span><span>${esc(p.workout[1])}</span></div>
+      <div class="pc-g"><b>식단</b><span>${esc(p.diet[0])}</span><span>${esc(p.diet[1])}</span></div>
+    </div>
+    <button class="btn sm block soft mt10" data-act="period-copy">💬 케어 카톡 한 줄 복사</button>
+  </div>`;
+}
+
+function periodSheet(m, rerender) {
+  const p = normalizePeriod(m.period);
+  const sel = new Set(p.symptoms);
+  openSheet(`<h3>🌸 생리 케어</h3>
+    <p class="sub">민감한 정보라 회원 공유 링크·홍보 카드에는 나오지 않고, 트레이너 화면과 AI 코칭에만 쓰입니다.</p>
+    <label class="rc-done"><input type="checkbox" id="pdOn"${p.on ? " checked" : ""}> 이 회원 케어 켜기</label>
+    <div class="grid2 mt8">
+      <div class="field"><label>마지막 시작일</label><input class="input" id="pdStart" type="date" value="${esc(p.start)}"></div>
+      <div class="field"><label>평균 주기(일)</label><input class="input" id="pdCycle" type="number" inputmode="numeric" value="${p.cycle}"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>월경 기간(일)</label><input class="input" id="pdLen" type="number" inputmode="numeric" value="${p.len}"></div>
+      <div class="field"><label>&nbsp;</label><button class="btn block" id="pdToday">오늘 시작으로 맞추기</button></div>
+    </div>
+    <div class="field"><label>자주 겪는 증상</label>
+      <div class="pm-tags" id="pdSym">${SYMPTOMS.map(([id, label]) => `<button class="pm-tag-s${sel.has(id) ? " on" : ""}" data-sym="${id}">${esc(label)}</button>`).join("")}</div>
+    </div>
+    <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>저장</button></div>`, {
+    onMount(sheet) {
+      sheet.querySelector("#pdToday").onclick = () => { sheet.querySelector("#pdStart").value = todayISO(); };
+      sheet.querySelectorAll("[data-sym]").forEach((b) => {
+        b.onclick = () => {
+          const id = b.dataset.sym;
+          if (sel.has(id)) { sel.delete(id); b.classList.remove("on"); }
+          else { sel.add(id); b.classList.add("on"); }
+        };
+      });
+      sheet.querySelector("[data-cancel]").onclick = closeSheet;
+      sheet.querySelector("[data-ok]").onclick = async () => {
+        const btn = sheet.querySelector("[data-ok]");
+        const next = {
+          on: sheet.querySelector("#pdOn").checked,
+          start: sheet.querySelector("#pdStart").value || (p.start || ""),
+          cycle: Number(sheet.querySelector("#pdCycle").value) || 28,
+          len: Number(sheet.querySelector("#pdLen").value) || 5,
+          symptoms: [...sel]
+        };
+        btn.disabled = true;
+        try {
+          await Store.saveExtras(m.id, { period: next });
+          closeSheet(); toast(next.on ? "생리 케어를 저장했습니다" : "생리 케어를 꿨습니다"); rerender();
+        } catch (e) { btn.disabled = false; toast(e.message); }
+      };
+    }
+  });
+}
+
 function goalSheet(m, rerender) {
   openSheet(`<h3>🎯 목표</h3>
     <p class="sub">수업 기록·AI가 함께 참고합니다. 체중 목표를 넣으면 몸 기록과 이어서 진행 바를 보여 줍니다.</p>
@@ -290,6 +369,10 @@ function goalSheet(m, rerender) {
       <div class="field"><label>목표 체중 (kg)</label><input class="input" id="gWeight" inputmode="decimal" value="${esc(m.goalWeight || "")}" placeholder="70"></div>
       <div class="field"><label>목표 기한</label><input class="input" id="gDue" type="date" value="${esc(m.goalDue || "")}"></div>
     </div>
+    <div class="pill-row mb10" style="margin-top:-4px">
+      ${[3, 6, 12].map((n) => `<button class="tag" data-quickdue="${n}">${n}개월 뒤</button>`).join("")}
+      <button class="tag" data-quickdue="0">기한 지우기</button>
+    </div>
     <div class="field"><label>세부 메모</label>
       <textarea class="input" id="gMemo" rows="2" placeholder="예) 주 3회 하체, 스쿼트 60kg × 8회">${esc(m.goalMemo || "")}</textarea>
     </div>
@@ -298,6 +381,16 @@ function goalSheet(m, rerender) {
       <button class="btn primary" data-ok>저장</button>
     </div>`, {
     onMount(sheet) {
+      sheet.querySelectorAll("[data-quickdue]").forEach((b) => {
+        b.onclick = () => {
+          const n = Number(b.dataset.quickdue);
+          const el = sheet.querySelector("#gDue");
+          if (!n) { el.value = ""; return; }
+          const d = new Date();
+          d.setMonth(d.getMonth() + n);
+          el.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        };
+      });
       sheet.querySelector("[data-cancel]").onclick = () => closeSheet();
       sheet.querySelector("[data-ok]").onclick = async () => {
         const btn = sheet.querySelector("[data-ok]");
@@ -355,6 +448,7 @@ function summaryTab(m) {
     <div class="section-title">추이 <span class="muted small" style="font-weight:600">${logs.length}회 기록</span></div>
     <div class="card">
       ${chartBlock(m, "weight")}
+      ${periodInfo(m) && logs.some((l) => weightMark(m.period, l.date)) ? `<div class="tiny muted mt6">🌸 = 생리 전·월경기 기록 · 이때 체중은 수분 정체로 1~2kg 늘어 보일 수 있어요</div>` : ""}
     </div>
 
     <div class="section-title">비포 / 애프터</div>
@@ -406,7 +500,7 @@ function bodyTab(m) {
         return `<div class="tl-item ${l === logs[0] ? "hi" : ""}">
           <div class="log-card" data-go="#/m/${m.id}/body/${l.id}">
             <div class="row between">
-              <span class="log-date">${esc(fmtDate(l.date, true))}</span>
+              <span class="log-date">${esc(fmtDate(l.date, true))}${(() => { const mk = weightMark(m.period, l.date); return mk ? ` <span class="tag ${mk.key === "period" ? "danger" : "accent"}" style="margin-left:4px">🌸 ${mk.label}</span>` : ""; })()}</span>
               <span class="tiny dim">✎</span>
             </div>
             <div class="log-vals">
@@ -647,6 +741,22 @@ export function mountMemberDetail(member, tab, rerender) {
     }
     if (act === "edit-member") return editMemberSheet(m, rerender);
     if (act === "goal-edit") return goalSheet(m, rerender);
+    if (act === "period-edit") return periodSheet(m, rerender);
+    if (act === "period-today") {
+      b.disabled = true;
+      try {
+        const p = normalizePeriod(m.period);
+        await Store.saveExtras(m.id, { period: { ...p, on: true, start: todayISO() } });
+        toast("오늘을 시작일로 맞췄습니다"); rerender();
+      } catch (err) { b.disabled = false; toast(err.message); }
+      return;
+    }
+    if (act === "period-copy") {
+      const info = periodInfo(m);
+      if (!info) return toast("생리 케어가 꺼져 있습니다");
+      const ok = await copyText(careMessage(m, info));
+      return toast(ok ? "케어 카톡 문구를 복사했습니다" : "복사 실패");
+    }
     if (act === "goal-round") return selectGoalRound(Number(b.dataset.i));
     if (act === "pain-edit") return painEditing ? closePainEditor() : openPainEditor();
     if (act === "pain-cancel") return closePainEditor();
@@ -728,10 +838,7 @@ function editMemberSheet(m, rerender) {
   const others = Store.allMembers().filter((x) => !x.archived && x.id !== m.id);
   openSheet(`<h3>회원 정보</h3>
     <div class="field"><label>이름</label><input class="input" id="nm" value="${esc(m.name)}"></div>
-    <div class="grid2">
-      <div class="field"><label>태그</label><input class="input" id="tg" value="${esc(m.tag || "")}" placeholder="다이어트·재활 등"></div>
-      <div class="field"><label>목표</label><input class="input" id="gl" value="${esc(m.goal || "")}" placeholder="체중 -5kg"></div>
-    </div>
+    <div class="field"><label>태그</label><input class="input" id="tg" value="${esc(m.tag || "")}" placeholder="다이어트·재활 등"></div>
     <div class="grid2">
       <div class="field"><label>총 회차</label><input class="input" id="rt" type="number" value="${m.roundsTotal || 30}"></div>
       <div class="field"><label>진행 회차</label><input class="input" id="rd" type="number" value="${m.roundsDone || 0}"></div>
@@ -771,7 +878,6 @@ function editMemberSheet(m, rerender) {
         await Store.updateMember(m.id, {
           name: sheet.querySelector("#nm").value.trim() || m.name,
           tag: sheet.querySelector("#tg").value.trim(),
-          goal: sheet.querySelector("#gl").value.trim(),
           roundsTotal: Number(sheet.querySelector("#rt").value) || 0,
           roundsDone: Number(sheet.querySelector("#rd").value) || 0,
           note: sheet.querySelector("#nt").value.trim()

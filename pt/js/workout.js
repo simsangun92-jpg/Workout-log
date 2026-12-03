@@ -3,6 +3,7 @@ import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, 
 import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=149";
 import { Cloud, Pin } from "./store.js";
 import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=161";
+import { periodInfo } from "./period.js?v=161";
 
 /* 🎯🩺 회차 체크 — 이번 수업의 목표·통증 상태 */
 function checkSummary(check) {
@@ -1122,6 +1123,7 @@ function qiContext(member, date) {
       goal: String(member?.goal || "").slice(0, 80),
       goal_weight: member?.goalWeight ? String(member.goalWeight).slice(0, 8) : "",
       pain: (member?.painParts || []).length ? painLabels(member.painParts) : null,
+      period_phase: (() => { const pi = periodInfo(member); return pi ? `${pi.phase.label} ${pi.day}일차` : ""; })(),
       rounds_done: member?.roundsDone ?? 0,
       rounds_total: member?.roundsTotal ?? 0
     },
