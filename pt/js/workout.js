@@ -989,7 +989,9 @@ function qiParseJson(text) {
   if (i < 0 || j <= i) return null;
   const body = s.slice(i, j + 1);
   try { return JSON.parse(body); } catch { /* 아래에서 복구 시도 */ }
-  try { return JSON.parse(qiRepairJson(body)); } catch { return null; }
+  const fixed = qiRepairJson(body);
+  try { return JSON.parse(fixed); } catch { /* 쉼표 뒤어붙음도 복구 */ }
+  try { return JSON.parse(fixed.replace(/,\s*([}\]])/g, "$1")); } catch { return null; }
 }
 
 /* 회원·직전 수업 정보 — AI가 종목명·무게를 깔끔하게 맞추는 데 쓰는 최소 컨텍스트 */
@@ -1020,7 +1022,10 @@ function qiContext(member, date) {
   };
 }
 
-function qiSummarizePrompt(text, member) {
+function qiSummarizePrompt(text, member, strict = false) {
+  const strictLine = strict
+    ? "\n[중요] 지난번에 JSON 형식이 깨졌다. 이번에는 공백·줄바꿈 없이 완전한 한 줄짜리 유효한 JSON 만 reply 에 넣어라. notes 안에도 실제 줄바꿈 문자 대신 \\n 두 글자만 쓰고, 칸 안에 큰따옴표나 줄바꿈을 직접 넣지 마라."
+    : "";
   return `[수업 정리 요청]\n지금은 PT 수업이 끝난 직후다. 트레이너가 방금 말로 읊은 오늘 수업 내용을 앱의 수업 기록으로 정리해 줘.
 
 [정리할 구술]\n"${String(text).slice(0, 3000)}"
@@ -1035,10 +1040,10 @@ function qiSummarizePrompt(text, member) {
 
 [출력 형식]
 reply 필드 안에 아래 JSON 만 문자열로 넣어라(인사·설명·코드블록 없이, 줄바꿈은 \\n 이스케이프).
-{"parts":["하체"],"exercises":[{"name":"레그프레스","part":"하체","sets":[{"weight":40,"reps":10}],"rir":"2"}],"notes":"- 숏푯·코어 워밍업으로 시작\n- 왼쪽 골반 빠짐 교정"}`;
+{"parts":["하체"],"exercises":[{"name":"레그프레스","part":"하체","sets":[{"weight":40,"reps":10}],"rir":"2"}],"notes":"- 숏푯·코어 워밍업으로 시작\n- 왼쪽 골반 빠짐 교정"}${strictLine}`;
 }
 
-async function qiAiSummarize(member, text) {
+async function qiAiSummarize(member, text, strict = false) {
   if (!Cloud.configured) throw new Error("AI 연결 없음");
   const pin = String(Pin.get() || "");
   if (!pin) throw new Error("PIN 필요");
@@ -1051,7 +1056,7 @@ async function qiAiSummarize(member, text) {
     },
     body: JSON.stringify({
       pin,
-      messages: [{ role: "user", text: qiSummarizePrompt(text, member) }],
+      messages: [{ role: "user", text: qiSummarizePrompt(text, member, strict) }],
       context: qiContext(member, Workout.draft?.date)
     }),
     signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
@@ -1073,7 +1078,14 @@ async function qiSummarize() {
   if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = "AI 정리 중…"; }
   qiStatus("AI가 오늘 수업 내용을 정리하는 중… (5~10초)");
   try {
-    const parsed = await qiAiSummarize(Workout.member, text);
+    let parsed;
+    try {
+      parsed = await qiAiSummarize(Workout.member, text);
+    } catch (e1) {
+      // 형식이 깨졌을 때만 한 번 더 요청한다(PIN·연결 문제는 바로 폴백)
+      if (String(e1?.message) !== "AI 응답 형식 오류") throw e1;
+      parsed = await qiAiSummarize(Workout.member, text, true);
+    }
     const items = qiAiItems(parsed);
     const notes = String(parsed?.notes || "").trim();
     if (!items.length && !notes) throw new Error("AI 정리 결과 없음");
