@@ -6,8 +6,8 @@ import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
 import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
 import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=162";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=162";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=163";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=163";
 import { renewalInfo, renewalLabel } from "./renewal.js?v=146";
 import { openShareCard } from "./sharecard.js?v=146";
 import { bodyMapHTML, painLabels } from "./bodymap.js?v=161";
@@ -261,9 +261,10 @@ function painRoundPanel(m, hist, i) {
       ? `<div class="row mt8" style="gap:10px;align-items:flex-start">
           <div style="width:96px;flex:0 0 96px">${bodyMapHTML(parts, { compact: true })}</div>
           <div style="min-width:0;flex:1"><div class="pm-tags">${tagSelHTML(parts)}</div>
+          ${h.intensity != null ? `<div class="tiny mt6" style="color:var(--accent2);font-weight:800">통증 강도 ${h.intensity}/10</div>` : ""}
           ${h.painMemo ? `<div class="tiny muted mt8" style="white-space:pre-wrap">${esc(h.painMemo)}</div>` : ""}</div>
         </div>`
-      : `<div class="tiny muted mt6">이 회차는 통증 없음으로 기록됐습니다</div>`}
+      : `<div class="tiny muted mt6">이 회차는 통증 없음으로 기록됐습니다${h.intensity != null ? ` · 강도 ${h.intensity}/10` : ""}</div>`}
   </div>`;
 }
 

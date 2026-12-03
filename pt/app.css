@@ -776,3 +776,4 @@ nav.bottom{
 .pm-tag-s{border:1px solid var(--line);background:var(--bg2);color:var(--muted);border-radius:8px;
   padding:5px 8px;font-size:11.5px;font-weight:800}
 .pm-tag-s.on{border-color:rgba(249,115,22,.55);background:var(--accent-soft);color:var(--accent2)}
+.rc-range{width:100%;accent-color:#f97316;margin:2px 0 6px}

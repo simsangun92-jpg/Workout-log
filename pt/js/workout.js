@@ -119,6 +119,7 @@ export const Workout = {
       painMemo: sameRound?.painMemo ?? member?.painMemo ?? "",
       goalNote: sameRound?.goalNote || "",
       goalDone: !!sameRound?.goalDone,
+      intensity: sameRound?.intensity ?? null,
       dirty: false,
       from: sameRound ? `#${sameRound.round ?? "-"} 기록에서` : prevRound ? "직전 회차에서 그대로" : "회원 현재 상태에서"
     };
@@ -153,6 +154,7 @@ export const Workout = {
         painMemo: saved.check.painMemo || "",
         goalNote: saved.check.goalNote || "",
         goalDone: !!saved.check.goalDone,
+        intensity: saved.check.intensity ?? null,
         dirty: !!saved.check.dirty,
         from: "임시저장에서"
       };
@@ -203,6 +205,7 @@ export const Workout = {
         painMemo: d.check?.painMemo || "",
         goalNote: d.check?.goalNote || "",
         goalDone: !!d.check?.goalDone,
+        intensity: d.check?.intensity ?? null,
         dirty: !!d.check?.dirty
       },
       exercises: (d.exercises || []).map((e) => ({
@@ -664,6 +667,15 @@ export const Workout = {
     openSheet(html, {
       onMount(sheet) {
         setTimeout(() => sheet.querySelector("#exName")?.focus(), 120);
+        const rng = sheet.querySelector("#rcIntensity");
+        const touched = document.createElement("input");
+        touched.type = "hidden"; touched.id = "rcIntTouched";
+        touched.value = d.check?.intensity == null ? "0" : "1";
+        sheet.appendChild(touched);
+        rng?.addEventListener("input", () => {
+          touched.value = "1";
+          sheet.querySelector("#rcIntVal").textContent = `${rng.value}/10`;
+        });
         sheet.querySelector("[data-cancel]").onclick = closeSheet;
         sheet.querySelector("[data-ok]").onclick = () => {
           const name = sheet.querySelector("#exName").value.trim();
@@ -697,6 +709,15 @@ export const Workout = {
       <div class="field"><label>목표</label><input class="input" id="exGoal" value="${esc(ex.goal || "")}" placeholder="3 x 10~12"></div>
       <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>저장</button></div>`, {
       onMount(sheet) {
+        const rng = sheet.querySelector("#rcIntensity");
+        const touched = document.createElement("input");
+        touched.type = "hidden"; touched.id = "rcIntTouched";
+        touched.value = d.check?.intensity == null ? "0" : "1";
+        sheet.appendChild(touched);
+        rng?.addEventListener("input", () => {
+          touched.value = "1";
+          sheet.querySelector("#rcIntVal").textContent = `${rng.value}/10`;
+        });
         sheet.querySelector("[data-cancel]").onclick = closeSheet;
         sheet.querySelector("[data-ok]").onclick = () => {
           const name = sheet.querySelector("#exName").value.trim();
@@ -723,6 +744,10 @@ export const Workout = {
       <div class="field mt10"><label>통증 메모</label>
         <textarea class="input" id="rcPainMemo" rows="2" placeholder="예) 레그프레스 후 왼쪽 무뤼 시큰함">${esc(d.check?.painMemo || "")}</textarea>
       </div>
+      <div class="field"><label>통증 강도 <b id="rcIntVal" style="color:var(--accent2)">${d.check?.intensity == null ? "기록 안 함" : `${d.check.intensity}/10`}</b></label>
+        <input type="range" id="rcIntensity" min="0" max="10" step="1" value="${d.check?.intensity ?? 5}" class="rc-range">
+        <div class="tiny dim">0 = 통증 없음 · 10 = 참기 힘들 정도 (건드리지 않으면 강도는 기록하지 않습니다)</div>
+      </div>
       <div class="field"><label>목표 진행 메모</label>
         <input class="input" id="rcGoalNote" value="${esc(d.check?.goalNote || "")}" placeholder="예) 스우트 50kg 성공, 체중 -1kg">
       </div>
@@ -739,6 +764,15 @@ export const Workout = {
           map.querySelectorAll("[data-part]").forEach((x) => x.classList.toggle("on", sel.has(x.dataset.part)));
           sheet.querySelector("#rcTags").innerHTML = checkTagsHTML([...sel]);
         });
+        const rng = sheet.querySelector("#rcIntensity");
+        const touched = document.createElement("input");
+        touched.type = "hidden"; touched.id = "rcIntTouched";
+        touched.value = d.check?.intensity == null ? "0" : "1";
+        sheet.appendChild(touched);
+        rng?.addEventListener("input", () => {
+          touched.value = "1";
+          sheet.querySelector("#rcIntVal").textContent = `${rng.value}/10`;
+        });
         sheet.querySelector("[data-cancel]").onclick = closeSheet;
         sheet.querySelector("[data-ok]").onclick = () => {
           d.check = {
@@ -746,6 +780,7 @@ export const Workout = {
             painMemo: sheet.querySelector("#rcPainMemo").value.trim(),
             goalNote: sheet.querySelector("#rcGoalNote").value.trim(),
             goalDone: sheet.querySelector("#rcGoalDone").checked,
+            intensity: sheet.querySelector("#rcIntTouched")?.value === "1" ? Number(sheet.querySelector("#rcIntensity").value) : null,
             dirty: true,
             from: "이번 회차 직접 기록"
           };
@@ -785,7 +820,8 @@ export const Workout = {
         painParts: (d.check.painParts || []).slice(),
         painMemo: d.check.painMemo || "",
         goalNote: d.check.goalNote || "",
-        goalDone: !!d.check.goalDone
+        goalDone: !!d.check.goalDone,
+        intensity: d.check.intensity ?? null
       } : null
     };
     try {

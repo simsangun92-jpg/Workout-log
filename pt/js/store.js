@@ -158,6 +158,7 @@ function rowToRound(h) {
     date: String(h?.date || ""),
     painParts: Array.isArray(h?.pain_parts) ? h.pain_parts.map(String) : [],
     painMemo: String(h?.pain_memo || ""),
+    intensity: h?.intensity === null || h?.intensity === undefined || h?.intensity === "" ? null : Number(h.intensity),
     goalNote: String(h?.goal_note || ""),
     goalDone: !!h?.goal_done
   };
@@ -206,6 +207,7 @@ function extrasWire(m) {
       date: String(h.date || ""),
       pain_parts: Array.isArray(h.painParts) ? h.painParts.map(String) : [],
       pain_memo: String(h.painMemo || ""),
+      intensity: h.intensity === null || h.intensity === undefined || h.intensity === "" ? null : Number(h.intensity),
       goal_note: String(h.goalNote || ""),
       goal_done: !!h.goalDone
     }))
@@ -476,8 +478,9 @@ export const Store = {
     const painMemo = entry.painMemo ?? m.painMemo ?? "";
     const goalNote = entry.goalNote ?? "";
     const goalDone = !!entry.goalDone;
+    const intensity = entry.intensity === null || entry.intensity === undefined || entry.intensity === "" ? null : Number(entry.intensity);
     const keep = (m.roundHistory || []).filter((h) => !(round !== null ? h.round === round : h.round === null && h.date === date));
-    keep.push({ round, date, painParts, painMemo, goalNote, goalDone });
+    keep.push({ round, date, painParts, painMemo, intensity, goalNote, goalDone });
     keep.sort(roundSort);
     return this.saveExtras(id, {
       roundHistory: keep.slice(-80),
@@ -767,7 +770,8 @@ export const Store = {
         painParts: session.check?.painParts,
         painMemo: session.check?.painMemo,
         goalNote: session.check?.goalNote,
-        goalDone: session.check?.goalDone
+        goalDone: session.check?.goalDone,
+        intensity: session.check?.intensity
       });
     } catch (e) { console.warn("회차 목표·통증 스냅샷 저장 실패", e); }
     return item;
