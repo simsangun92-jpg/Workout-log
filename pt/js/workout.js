@@ -1,9 +1,9 @@
 /* workout.js — PT 수업 운동 기록 (직전 수업 배너·말로 채우기·세트 증감·순서·타이머·요약 복사) */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js";
-import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=165";
-import { Cloud, Pin } from "./store.js?v=165";
-import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=165";
-import { periodInfo } from "./period.js?v=165";
+import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=166";
+import { Cloud, Pin } from "./store.js?v=166";
+import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=166";
+import { periodInfo } from "./period.js?v=166";
 
 /* 🎯🩺 회차 체크 — 이번 수업의 목표·통증 상태 */
 function checkSummary(check) {
@@ -407,7 +407,7 @@ export const Workout = {
         </div>
         <div class="tiny muted mt6" id="roundCheckLine">${esc(checkSummary(d.check))}</div>
         ${d.check?.goalDone ? `<div class="mt6"><span class="tag ok">목표 단계 달성 ✓</span></div>` : ""}
-        ${d.check?.dirty ? `<div class="tiny dim mt6">${esc(d.check.from || "이번 회차 직접 기록")}</div>` : `<div class="tiny dim mt6">${esc(d.check?.from || "통증 없음")} · 바뀐 부위만 눌러 저장하세요</div>`}
+        <div class="tiny dim mt6" id="roundCheckFrom">${d.check?.dirty ? esc(d.check.from || "이번 회차 직접 기록") : `${esc(d.check?.from || "회원 현재 상태에서")} · 바뀐 부위만 눌러 저장하세요`}</div>
       </div>
 
       <div class="qi-card mb10" id="qiCard">
@@ -772,6 +772,8 @@ export const Workout = {
           this.updateDraftUI();
           const line = document.getElementById("roundCheckLine");
           if (line) line.textContent = checkSummary(d.check);
+          const fromEl = document.getElementById("roundCheckFrom");
+          if (fromEl) fromEl.textContent = "이번 회차 직접 기록 · [수업 저장]을 누르면 회차에 남습니다";
           toast("이번 회차 체크를 담았습니다");
         };
       }

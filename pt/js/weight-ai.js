@@ -6,10 +6,10 @@
  *  · 전날 식단 사진이 있으면 URL 을 images 로 함께 보낸다(Edge Function 이 사진을 읽는 경우).
  */
 import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressImage, todayISO } from "./util.js";
-import { photoList, pickPhotoSource } from "./photo.js?v=165";
-import { Store, Cloud, Pin } from "./store.js?v=165";
-import { painLabels } from "./bodymap.js?v=165";
-import { periodInfo, symptomLabels } from "./period.js?v=165";
+import { photoList, pickPhotoSource } from "./photo.js?v=166";
+import { Store, Cloud, Pin } from "./store.js?v=166";
+import { painLabels } from "./bodymap.js?v=166";
+import { periodInfo, symptomLabels } from "./period.js?v=166";
 
 export const WEIGHT_CHIP = "전날 식단·오늘 체중 비교 피드백";
 
