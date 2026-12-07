@@ -4,8 +4,8 @@
  *    - 트레이너 기능은 PIN을 서버 함수가 검증한다(익명 로그인 토글 불필요).
  *  · 로컬: localStorage 폴백(키가 없거나 스키마가 아직 없을 때)
  */
-import { uid, makeShareCode, todayISO, fmtDate } from "./util.js?v=174";
-import { SEED_MEMBERS } from "./seed.js?v=174";
+import { uid, makeShareCode, todayISO, fmtDate } from "./util.js?v=175";
+import { SEED_MEMBERS } from "./seed.js?v=175";
 
 const LS_DB = "ptlog_db_v1";
 const LS_CLOUD = "ptlog_cloud_v1";
@@ -193,7 +193,7 @@ function registrationSort(a, b) {
   const da = String(a.date || ""), db = String(b.date || "");
   if (da && db && da !== db) return db.localeCompare(da);
   if (da !== db) return da ? -1 : 1;
-  return String(b.id).localeCompare(String(a.id));
+  return String(a.id).localeCompare(String(b.id));
 }
 
 function rowToPeriod(p) {

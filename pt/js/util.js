@@ -109,8 +109,9 @@ export const Secret = {
   toggle() { const next = !this.on(); this.set(next); return next; },
   /* 금액 문자열 — 가려져 있으면 •••••원 */
   money(n) { return this.on() ? "•••••원" : won(n); },
-  eye() { return this.on() ? "🙈" : "👁️"; },
-  label() { return this.on() ? "금액 숨김" : "금액 표시"; }
+  /* 버튼에는 '누르면 될 일'을 표시한다: 가려져 있으면 눈(보기), 보이면 가리기 */
+  eye() { return this.on() ? "👁️" : "🙈"; },
+  label() { return this.on() ? "금액 보기" : "금액 숨기기"; }
 };
 
 /* 1,234,000원 */

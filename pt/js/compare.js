@@ -1,5 +1,5 @@
 /* compare.js — 비포/애프터 슬라이더 + 2분할 PNG 저장 */
-import { esc, fmtDate, fmtDelta, fmtNum, downloadBlob } from "./util.js?v=174";
+import { esc, fmtDate, fmtDelta, fmtNum, downloadBlob } from "./util.js?v=175";
 
 /** 슬라이더 비교 HTML */
 export function compareHTML({ before, after, beforeLabel = "BEFORE", afterLabel = "AFTER", id = "" }) {

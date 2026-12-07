@@ -1,17 +1,17 @@
 /* member.js — 회원 상세(요약·몸기록·수업·수업 흐름·루틴) / 몸 기록 입력 / 회원 공유 화면 */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode, Secret, won, commaNum } from "./util.js?v=174";
-import { photoList, pickPhotoSource } from "./photo.js?v=174";
-import { Store, Pin, Cloud } from "./store.js?v=174";
-import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js?v=174";
-import { compareHTML, initCompares, exportComparePNG } from "./compare.js?v=174";
-import { Workout, PARTS, partGroup } from "./workout.js?v=174";
-import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow, secretBtn } from "./ui.js?v=174";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=174";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=174";
-import { renewalInfo, renewalLabel } from "./renewal.js?v=174";
-import { openShareCard } from "./sharecard.js?v=174";
-import { bodyMapHTML, painLabels } from "./bodymap.js?v=174";
-import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=174";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode, Secret, won, commaNum } from "./util.js?v=175";
+import { photoList, pickPhotoSource } from "./photo.js?v=175";
+import { Store, Pin, Cloud } from "./store.js?v=175";
+import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js?v=175";
+import { compareHTML, initCompares, exportComparePNG } from "./compare.js?v=175";
+import { Workout, PARTS, partGroup } from "./workout.js?v=175";
+import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow, secretBtn } from "./ui.js?v=175";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=175";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=175";
+import { renewalInfo, renewalLabel } from "./renewal.js?v=175";
+import { openShareCard } from "./sharecard.js?v=175";
+import { bodyMapHTML, painLabels } from "./bodymap.js?v=175";
+import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=175";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
@@ -541,7 +541,7 @@ function registrationSheet(m, rerender, regId = "") {
         const n = sessNow();
         const box = sheet.querySelector("#regAmtChips");
         const chips = [];
-        if (unit) chips.push(`<button type="button" class="tag" data-amt="${unit * n}">단가 ${commaNum(unit)} × ${n}회 = ${commaNum(unit * n)}원</button>`);
+        if (unit && n) chips.push(`<button type="button" class="tag" data-amt="${unit * n}">단가 ${commaNum(unit)} × ${n}회 = ${commaNum(unit * n)}원</button>`);
         if (n) chips.push(`<button type="button" class="tag" data-amt="${STD_UNIT * n}">정가 ${commaNum(STD_UNIT)} × ${n}회 = ${commaNum(STD_UNIT * n)}원</button>`);
         box.innerHTML = chips.join("");
         box.querySelectorAll("[data-amt]").forEach((b) => {
@@ -553,9 +553,7 @@ function registrationSheet(m, rerender, regId = "") {
         const prev = reg ? Number(reg.sessions) || 0 : 0;
         const base = total;
         const next = addEl.checked ? Math.max(0, base - prev + n) : base;
-        sheet.querySelector("#regRoundPreview").textContent = addEl.checked
-          ? `저장하면 총 회차 ${base} → ${next}회`
-          : `총 회차는 그대로 ${base}회`;
+        sheet.querySelector("#regRoundPreview").textContent = addEl.checked ? `저장하면 총 회차 ${base} → ${next}회` : `총 회차는 그대로 ${base}회`;
       };
       const autoAmt = () => {
         if (manualAmt) return;

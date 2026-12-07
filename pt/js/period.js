@@ -2,7 +2,7 @@
  *  · 회원별 설정(마지막 시작일·평균 주기·월경 기간·증상)으로 오늘의 단계를 계산한다.
  *  · 민감 정보이므로 트레이너 화면과 AI 컨텍스트에서만 쓴다(공유 링크·홍보 카드에는 넣지 않는다).
  */
-import { todayISO } from "./util.js?v=174";
+import { todayISO } from "./util.js?v=175";
 
 export const DEFAULT_PERIOD = { on: false, start: "", cycle: 28, len: 5, symptoms: [] };
 

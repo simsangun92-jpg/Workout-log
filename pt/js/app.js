@@ -1,14 +1,14 @@
 /* app.js — 부트·라우터·회원 목록·오늘 현황·설정 */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText, Secret, won } from "./util.js?v=174";
-import { Store, Pin, Cloud } from "./store.js?v=174";
-import { Workout } from "./workout.js?v=174";
-import { topBar, avatar, deltaChip, emptyState, noteRow, secretBtn } from "./ui.js?v=174";
-import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=174";
-import { renderAI, mountAI } from "./ai.js?v=174";
-import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=174";
-import { periodInfo, shortBadge } from "./period.js?v=174";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText, Secret, won } from "./util.js?v=175";
+import { Store, Pin, Cloud } from "./store.js?v=175";
+import { Workout } from "./workout.js?v=175";
+import { topBar, avatar, deltaChip, emptyState, noteRow, secretBtn } from "./ui.js?v=175";
+import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=175";
+import { renderAI, mountAI } from "./ai.js?v=175";
+import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=175";
+import { periodInfo, shortBadge } from "./period.js?v=175";
 
-const VERSION = "1.7.4";
+const VERSION = "1.7.5";
 let gateUnlocked = false;
 let syncStop = null;
 let lastZone = "today"; // 홈 마지막 구역 (회원 상세에서 돌아올 때 그 구역으로)
@@ -158,7 +158,7 @@ function homeCounts() {
   return {
     today: Store.scheduleItems(todayISO()).length,
     all: members.length,
-    soon: renewalSoonList(members).length,
+    soon: renewalList(members).length,
     expired: expired.length
   };
 }
