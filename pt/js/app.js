@@ -1,18 +1,19 @@
 /* app.js — 부트·라우터·회원 목록·오늘 현황·설정 */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText } from "./util.js";
-import { Store, Pin, Cloud } from "./store.js?v=167";
-import { Workout } from "./workout.js?v=167";
-import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
-import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=167";
-import { renderAI, mountAI } from "./ai.js?v=167";
-import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=167";
-import { periodInfo, shortBadge } from "./period.js?v=167";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText, Secret, won } from "./util.js";
+import { Store, Pin, Cloud } from "./store.js?v=173";
+import { Workout } from "./workout.js?v=173";
+import { topBar, avatar, deltaChip, emptyState, noteRow, secretBtn } from "./ui.js";
+import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=173";
+import { renderAI, mountAI } from "./ai.js?v=173";
+import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=173";
+import { periodInfo, shortBadge } from "./period.js?v=173";
 
-const VERSION = "1.7.2";
+const VERSION = "1.7.3";
 let gateUnlocked = false;
 let syncStop = null;
 let lastZone = "today"; // 홈 마지막 구역 (회원 상세에서 돌아올 때 그 구역으로)
 let listQuery = "";
+let renewalFilter = "all"; // 재등록 탭 필터: all | low | done
 
 /* ---------------- router ---------------- */
 function parse() {
@@ -144,7 +145,7 @@ function showGate(isCloud) {
 const HOME_ZONES = [
   { id: "today", label: "오늘 수업" },
   { id: "all", label: "전체 회원" },
-  { id: "soon", label: "재등록 임박" },
+  { id: "soon", label: "재등록" },
   { id: "expired", label: "만료" }
 ];
 
@@ -174,7 +175,7 @@ function renderList(zone) {
   renderInto(`${topBar({
     title: "PT Member Log",
     sub: `${all.filter((m) => !m.archived).length}명 · 이번 주 수업 ${weekSessions(all)}회`,
-    actions: `<button class="icon-btn accent" data-act="add-member" aria-label="회원 추가">＋</button>
+    actions: `${secretBtn()}<button class="icon-btn accent" data-act="add-member" aria-label="회원 추가">＋</button>
               <button class="icon-btn" data-go="#/settings" aria-label="설정">⚙️</button>`
   })}
   <div class="page">
@@ -195,6 +196,14 @@ function renderList(zone) {
     const q = $("#q");
     if (q) q.addEventListener("input", () => { listQuery = q.value; paintAllList(); });
     paintAllList();
+  }
+  if (z === "soon") {
+    $$("[data-renewal-filter]").forEach((b) => b.addEventListener("click", () => {
+      renewalFilter = b.dataset.renewalFilter || "all";
+      $$("[data-renewal-filter]").forEach((x) => x.classList.toggle("on", x.dataset.renewalFilter === renewalFilter));
+      const el = $("#renewalZone");
+      if (el) el.innerHTML = renewalBody();
+    }));
   }
   $$("[data-act='add-member']").forEach((b) => {
     if (b.dataset.bound) return;
@@ -273,15 +282,54 @@ function paintAllList() {
   el.innerHTML = list.map(memberCard).join("");
 }
 
-/* ③ 재등록 임박 — 잔여 30% 이하 & 잔여 있음 (만료 제외) */
+/* ③ 재등록 — 재등록·결제 요약 + 잔여 30% 이하·완료 회원 */
 function homeSoon() {
-  const soon = renewalSoonList(Store.members());
-  if (!soon.length) {
-    return emptyState({ em: "✅", title: "재등록 임박 회원이 없습니다", desc: "잔여 30% 이하인 회원이 없습니다 (만료는 '만료' 구역)" });
-  }
-  return `<div class="renewal-hint"><span>잔여 30% 이하 · 급한 순</span><span>${soon.length}명</span></div>
-    ${soon.map(soonCard).join("")}
+  const all = renewalList(Store.members());
+  const low = all.filter((x) => !x.info.expired && x.info.remain <= 5);
+  const done = all.filter((x) => x.info.expired);
+  const stats = Store.paymentStats(Store.members());
+  const chip = (key, label, n, cls = "") =>
+    `<button class="filter-chip${cls ? ` ${cls}` : ""}${renewalFilter === key ? " on" : ""}" data-renewal-filter="${key}">${label} <b>${n}</b></button>`;
+  return `
+    <div class="pay-sum">
+      <div class="pay-sum-grid">
+        <div class="pay-sum-cell">
+          <div class="k">총 잔여 세션</div>
+          <div class="v">${fmtNum(stats.totalRemain, 0)}<span class="u">회</span></div>
+        </div>
+        <div class="pay-sum-cell">
+          <div class="k">총결제금액</div>
+          <div class="v" data-secret-money>${Secret.money(stats.totalPaid)}</div>
+        </div>
+      </div>
+      <div class="pay-sum-foot">재등록 누적 <b>${stats.renewCount}건</b> · 시트 총합산액 기준 · 회원 ${stats.members}명</div>
+    </div>
+    <div class="filter-bar">
+      ${chip("all", "전체", all.length)}
+      ${chip("low", "5회 이하", low.length, "due")}
+      ${chip("done", "완료", done.length)}
+    </div>
+    <div id="renewalZone">${renewalBody(all)}</div>
     <div style="height:10px"></div>`;
+}
+
+function renewalBody(all) {
+  let list = all || renewalList(Store.members());
+  if (renewalFilter === "low") list = list.filter((x) => !x.info.expired && x.info.remain <= 5);
+  else if (renewalFilter === "done") list = list.filter((x) => x.info.expired);
+  if (!list.length) {
+    const label = renewalFilter === "low" ? "5회 이하인 회원이 없습니다" : renewalFilter === "done" ? "회차를 다 쓴 회원이 없습니다" : "재등록 대상 회원이 없습니다";
+    return emptyState({ em: "✅", title: label, desc: renewalFilter === "all" ? "잔여 30% 이하·회차 완료 회원이 이곳에 모입니다" : "다른 필터를 눌러 보세요" });
+  }
+  return `<div class="renewal-hint"><span>${renewalFilter === "low" ? "5회 이하 · 급한 순" : renewalFilter === "done" ? "회차 완료 · 최근 수업 순" : "재등록 대상 · 급한 순"}</span><span>${list.length}명</span></div>
+    ${list.map(soonCard).join("")}`;
+}
+
+/* 회원 카드용 한 줄 — 누적 결제 · 재등록 횟수 (금액은 시크릿 모드에서 가려짐) */
+function payLine(m) {
+  const p = Store.payInfo(m);
+  if (!p.count) return `<div class="member-meta pay-line"><span style="color:var(--dim)">결제 이력 없음</span></div>`;
+  return `<div class="member-meta pay-line"><span>누적 결제 <b style="color:var(--text2)">${Secret.money(p.totalPaid)}</b> · 재등록 ${p.renewCount}회</span></div>`;
 }
 
 function soonCard({ m, info }) {
@@ -296,6 +344,7 @@ function soonCard({ m, info }) {
         <span class="tag danger">🔔 ${esc(renewalLabel(info))}</span>
         <span>${last ? `마지막 수업 ${esc(fmtDate(last, true))}` : "수업 기록 없음"}</span>
       </div>
+      ${payLine(m)}
     </div>
     <div class="member-right">
       <span class="rounds"><b>${info.done}</b>/${info.total}</span>
@@ -510,6 +559,7 @@ function memberCard(m) {
         ${lastW != null ? `<span>${fmt1(lastW)}kg ${delta !== null ? deltaChip(delta, "weight") : ""}</span>` : `<span style="color:var(--dim)">체중 기록 없음</span>`}
         ${rn.due ? `<span class="tag danger">🔔 ${renewalLabel(rn)}</span>` : ""}
       </div>
+      ${payLine(m)}
     </div>
     <div class="member-right">
       <span class="rounds"><b>${done}</b>/${total || "–"}</span>
@@ -878,6 +928,17 @@ function nav(active) {
 
 /* data-sched-done / data-note-* / data-go 위임 (한 번만) */
 document.addEventListener("click", async (e) => {
+  /* 💳 시크릿(금액 숨김) 토글 — 홈·회원 상세 헤더의 눈 버튼 */
+  const secretBtnEl = e.target.closest("[data-act='secret-toggle']");
+  if (secretBtnEl) {
+    e.preventDefault();
+    e.stopPropagation();
+    const on = Secret.toggle();
+    toast(on ? "금액을 가렸습니다" : "금액을 표시합니다");
+    route();
+    return;
+  }
+
   const openRenewal = e.target.closest("[data-open-renewal]");
   if (openRenewal) {
     e.preventDefault();

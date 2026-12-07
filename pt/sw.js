@@ -1,5 +1,5 @@
 // PT Member Log 서비스워커 — 네트워크 우선, 오프라인일 때만 캐시
-const CACHE = "ptlog-v23";
+const CACHE = "ptlog-v24";
 const CORE = [
   "./", "./index.html", "./app.css", "./config.js",
   "./js/app.js", "./js/store.js", "./js/seed.js", "./js/util.js", "./js/ui.js",

@@ -1,5 +1,10 @@
 /* ui.js — 화면 공통 조각 */
-import { esc, fmtDate, fmtDelta, fmtNum, fmt1 } from "./util.js";
+import { esc, fmtDate, fmtDelta, fmtNum, fmt1, Secret } from "./util.js";
+
+/* 💳 시크릿(금액 숨김) 토글 버튼 — 홈·회원 상세 헤더 */
+export function secretBtn() {
+  return `<button class="icon-btn secret${Secret.on() ? " on" : ""}" data-act="secret-toggle" aria-label="${esc(Secret.label())}" title="${esc(Secret.label())}">${Secret.eye()}</button>`;
+}
 
 export function topBar({ title, sub = "", back = "", actions = "" }) {
   return `<header class="top">

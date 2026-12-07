@@ -4,12 +4,12 @@
  *  · API 키는 브라우저에 없다(Edge Function Secret).
  */
 import { esc, toast, todayISO, fmtDate, fmtNum, fmt1 } from "./util.js";
-import { Store, Cloud, Pin } from "./store.js?v=167";
+import { Store, Cloud, Pin } from "./store.js?v=173";
 import { Workout } from "./workout.js";
 import { topBar } from "./ui.js";
 import { renewalInfo, renewalLabel } from "./renewal.js";
-import { painLabels } from "./bodymap.js?v=167";
-import { periodInfo, symptomLabels } from "./period.js?v=167";
+import { painLabels } from "./bodymap.js?v=173";
+import { periodInfo, symptomLabels } from "./period.js?v=173";
 
 function goalPainBrief(m) {
   return {
@@ -30,7 +30,7 @@ function goalPainBrief(m) {
     })()
   };
 }
-import { WEIGHT_CHIP, isWeightChip, weightDietContext, latestWeightDate, cacheGet as weightCacheGet, askWeightFeedback } from "./weight-ai.js?v=167";
+import { WEIGHT_CHIP, isWeightChip, weightDietContext, latestWeightDate, cacheGet as weightCacheGet, askWeightFeedback } from "./weight-ai.js?v=173";
 
 /* 대화 저장 키 — 전체 AI 탭과 회원별 AI 탭을 분리한다 */
 const SS_GLOBAL = "ptlog_ai_chat_global";

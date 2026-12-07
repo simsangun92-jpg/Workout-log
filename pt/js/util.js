@@ -95,6 +95,38 @@ export function fmtVolume(n) {
   return Math.round(n).toLocaleString("ko-KR");
 }
 
+/* ---------------- 💳 금액 · 시크릿(금액 숨김) 모드 ---------------- */
+const LS_SECRET = "ptlog_secret_v1";
+
+/* 결제금액은 기본으로 가려 둔다(수업 중 회원 옆에서 열어도 보이지 않게).
+ * 헤더의 눈 버튼으로 켜고 끄면 이 기기에 기억된다. */
+export const Secret = {
+  on() {
+    try { const v = localStorage.getItem(LS_SECRET); return v === null ? true : v === "1"; }
+    catch { return true; }
+  },
+  set(v) { try { localStorage.setItem(LS_SECRET, v ? "1" : "0"); } catch {} },
+  toggle() { const next = !this.on(); this.set(next); return next; },
+  /* 금액 문자열 — 가려져 있으면 •••••원 */
+  money(n) { return this.on() ? "•••••원" : won(n); },
+  eye() { return this.on() ? "🙈" : "👁️"; },
+  label() { return this.on() ? "금액 숨김" : "금액 표시"; }
+};
+
+/* 1,234,000원 */
+export function won(n) {
+  const v = Number(String(n ?? "").replace(/[^0-9.\-]/g, ""));
+  if (!Number.isFinite(v)) return "–";
+  return `${Math.round(v).toLocaleString("ko-KR")}원`;
+}
+
+/* 1,234,000 (원 없이) */
+export function commaNum(n) {
+  const v = Number(String(n ?? "").replace(/[^0-9.\-]/g, ""));
+  if (!Number.isFinite(v)) return "";
+  return Math.round(v).toLocaleString("ko-KR");
+}
+
 export function sum(arr) {
   return arr.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
 }

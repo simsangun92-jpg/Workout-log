@@ -1,17 +1,17 @@
 /* member.js — 회원 상세(요약·몸기록·수업·수업 흐름·루틴) / 몸 기록 입력 / 회원 공유 화면 */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode } from "./util.js";
-import { photoList, pickPhotoSource } from "./photo.js?v=167";
-import { Store, Pin, Cloud } from "./store.js?v=167";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode, Secret, won, commaNum } from "./util.js";
+import { photoList, pickPhotoSource } from "./photo.js?v=173";
+import { Store, Pin, Cloud } from "./store.js?v=173";
 import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
 import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
 import { Workout, PARTS, partGroup } from "./workout.js";
-import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow } from "./ui.js";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=167";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=167";
-import { renewalInfo, renewalLabel } from "./renewal.js?v=167";
-import { openShareCard } from "./sharecard.js?v=167";
-import { bodyMapHTML, painLabels } from "./bodymap.js?v=167";
-import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=167";
+import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow, secretBtn } from "./ui.js";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=173";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=173";
+import { renewalInfo, renewalLabel } from "./renewal.js?v=173";
+import { openShareCard } from "./sharecard.js?v=173";
+import { bodyMapHTML, painLabels } from "./bodymap.js?v=173";
+import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=173";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
@@ -62,11 +62,12 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
   return `${topBar({
     title: m.name, sub: `${m.roundsDone || 0}/${m.roundsTotal || 30}회 · ${m.tag || "PT"}`,
     back: "#/",
-    actions: `<button class="icon-btn" data-act="share" aria-label="공유">🔗</button><button class="icon-btn" data-act="edit-member" aria-label="회원 수정">✎</button>`
+    actions: `${secretBtn()}<button class="icon-btn" data-act="share" aria-label="공유">🔗</button><button class="icon-btn" data-act="edit-member" aria-label="회원 수정">✎</button>`
   })}
   <div class="page">
     <div class="card" style="background:linear-gradient(160deg,#1d1f24,#16171b)">
       ${memberHeadline(m)}
+      ${heroPay(m)}
       <div class="row mt10" style="gap:6px;flex-wrap:wrap">
         ${partners.length ? `<span class="tag share">🔗 ${esc(partners.map((p) => p.name).join("·"))} 님과 회차 공유</span>` : ""}
         ${rn.due ? `<span class="tag danger">🔔 ${renewalLabel(rn)}</span>` : ""}
@@ -91,6 +92,7 @@ export function renderMemberDetail(member, tab = "summary", opts = {}) {
     </div>
 
     <div id="tab-body">
+      ${tab === "summary" ? paymentCard(m) : ""}
       ${tab === "ai" ? "" : memberNotesCard(m)}
       ${tab === "summary" ? summaryTab(m) : ""}
       ${tab === "body" ? bodyTab(m) : ""}
@@ -427,7 +429,198 @@ function memberNotesCard(m) {
   </div>`;
 }
 
-/* ---------- 요약 ---------- */
+/* =========================================================
+   💳 재등록 · 결제
+   ========================================================= */
+/* 히어로 카드의 두 칸 — 잔여 세션 / 누적 결제 */
+function heroPay(m) {
+  const p = Store.payInfo(m);
+  return `<div class="hero-pay mt10">
+    <div class="hero-cell">
+      <div class="k">잔여 세션</div>
+      <div class="v">${p.total ? p.remain : "–"}<span>회</span></div>
+    </div>
+    <div class="hero-cell">
+      <div class="k">누적 결제</div>
+      <div class="v sm">${p.count ? Secret.money(p.totalPaid) : "–"}</div>
+    </div>
+  </div>`;
+}
+
+/* 요약 탭 맨 위의 재등록·결제 카드 */
+function paymentCard(m) {
+  const p = Store.payInfo(m);
+  const regs = Store.registrations(m);
+  return `<div class="card mt10 pay-card" id="payCard">
+    <div class="gp-head">
+      <div class="gp-title">💳 재등록 · 결제</div>
+      <button class="btn sm soft" data-act="reg-add">＋ 재등록 추가</button>
+    </div>
+    <div class="pay-4">
+      <div class="pay-cell"><div class="k">잔여 세션</div><div class="v">${p.total ? p.remain : "–"}<span>회</span></div></div>
+      <div class="pay-cell"><div class="k">진행 회차</div><div class="v">${p.done}<span>/${p.total || "–"}</span></div></div>
+      <div class="pay-cell"><div class="k">총결제금액</div><div class="v sm">${p.count ? Secret.money(p.totalPaid) : "–"}</div></div>
+      <div class="pay-cell"><div class="k">재등록</div><div class="v">${p.renewCount}<span>회</span></div></div>
+    </div>
+    <div class="gp-sub">결제 이력 <span class="tiny dim">${regs.length ? `${regs.length}건` : "없음"}${p.unitPrice ? ` · 단가 ${won(p.unitPrice)}` : ""}</span></div>
+    ${regs.length
+      ? `<div class="pay-list">${regs.map(payRow).join("")}</div>`
+      : `<div class="tiny muted mt6">아직 결제 이력이 없습니다. 재등록할 때마다 회차·금액을 남겨 두면 잔여 세션과 누적 결제가 자동으로 계산됩니다.</div>`}
+    <button class="pay-add" data-act="reg-add">＋ 재등록 · 결제 추가</button>
+  </div>`;
+}
+
+function payRow(r) {
+  const dateTxt = r.date ? r.date.replace(/-/g, ".") : "날짜 미기록";
+  return `<div class="pay-row">
+    <div class="grow">
+      <div class="pay-row-top">
+        <span class="pay-date">${esc(dateTxt)}</span>
+        <span class="tag ${r.kind === "재등록" ? "accent" : "blue"}">${esc(r.kind || "재등록")}</span>
+        <span class="pay-sess">${r.sessions ? `${r.sessions}회` : "회차 미기록"}</span>
+      </div>
+      <div class="pay-amt">${Secret.money(r.amount)}${r.share ? ` <span class="pay-share">🔗 공유</span>` : ""}</div>
+      ${r.memo ? `<div class="tiny muted mt6" style="white-space:pre-wrap">${esc(r.memo)}</div>` : ""}
+    </div>
+    <div class="pay-tools">
+      <button class="mini" data-act="reg-edit" data-rid="${esc(r.id)}" aria-label="수정">✏</button>
+      <button class="mini" data-act="reg-del" data-rid="${esc(r.id)}" aria-label="삭제">🗑</button>
+    </div>
+  </div>`;
+}
+
+/* 재등록 추가 / 수정 바텀시트 */
+const STD_UNIT = 110000; // PT 정상가(회당)
+
+function registrationSheet(m, rerender, regId = "") {
+  const reg = regId ? (m.registrations || []).find((r) => r.id === regId) : null;
+  const unit = Number(m.unitPrice) || 0;
+  const total = Number(m.roundsTotal) || 0;
+  const sel = {
+    kind: reg?.kind || "재등록",
+    sessions: reg ? Number(reg.sessions) || 0 : 0,
+    date: reg?.date || todayISO(),
+    addRounds: !reg
+  };
+  openSheet(`<h3>${reg ? "재등록 · 결제 수정" : "재등록 · 결제 추가"}</h3>
+    <p class="sub">${esc(m.name)} · 총 회차 ${total}회${unit ? ` · 단가 ${won(unit)}` : ""}</p>
+    <div class="field"><label>날짜</label><input class="input" type="date" id="regDate" value="${esc(sel.date)}"></div>
+    <div class="field"><label>구분</label>
+      <div class="seg-kind" id="regKind">
+        ${["재등록", "신규"].map((k) => `<button type="button" class="seg-k${sel.kind === k ? " on" : ""}" data-kind="${k}">${k}</button>`).join("")}
+      </div>
+    </div>
+    <div class="field"><label>추가 회차</label>
+      <div class="pill-row" id="regSessChips">
+        ${[10, 20, 30, 50].map((n) => `<button type="button" class="tag${sel.sessions === n ? " accent" : ""}" data-sess="${n}">${n}회</button>`).join("")}
+      </div>
+      <div class="input-group mt6"><input class="input" id="regSess" inputmode="numeric" placeholder="직접 입력" value="${sel.sessions || ""}"><span class="unit">회</span></div>
+    </div>
+    <div class="field"><label>결제금액</label>
+      <div class="input-group"><input class="input" id="regAmount" inputmode="numeric" placeholder="0" value="${reg && reg.amount ? commaNum(reg.amount) : ""}"><span class="unit">원</span></div>
+      <div class="pill-row mt6" id="regAmtChips"></div>
+    </div>
+    <div class="field"><label>메모</label>
+      <input class="input" id="regMemo" placeholder="예) 체지방 목표 재설정 후 연장" value="${esc(reg?.memo || "")}">
+    </div>
+    <label class="rc-done"><input type="checkbox" id="regAddRounds"${sel.addRounds ? " checked" : ""}> 총 회차에 이번 등록 회차 더하기</label>
+    <div class="tiny muted" id="regRoundPreview" style="margin:-2px 0 4px 26px"></div>
+    <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>${reg ? "수정" : "저장"}</button></div>`, {
+    onMount(sheet) {
+      const sessEl = sheet.querySelector("#regSess");
+      const amtEl = sheet.querySelector("#regAmount");
+      const addEl = sheet.querySelector("#regAddRounds");
+      let manualAmt = !!reg;
+      const sessNow = () => Number(String(sessEl.value).replace(/[^0-9]/g, "")) || 0;
+
+      const paintSess = () => {
+        const n = sessNow();
+        sheet.querySelectorAll("[data-sess]").forEach((b) => b.classList.toggle("accent", Number(b.dataset.sess) === n));
+      };
+      const paintChips = () => {
+        const n = sessNow();
+        const box = sheet.querySelector("#regAmtChips");
+        const chips = [];
+        if (unit) chips.push(`<button type="button" class="tag" data-amt="${unit * n}">단가 ${commaNum(unit)} × ${n}회 = ${commaNum(unit * n)}원</button>`);
+        if (n) chips.push(`<button type="button" class="tag" data-amt="${STD_UNIT * n}">정가 ${commaNum(STD_UNIT)} × ${n}회 = ${commaNum(STD_UNIT * n)}원</button>`);
+        box.innerHTML = chips.join("");
+        box.querySelectorAll("[data-amt]").forEach((b) => {
+          b.onclick = () => { manualAmt = true; amtEl.value = commaNum(Number(b.dataset.amt)); };
+        });
+      };
+      const paintPreview = () => {
+        const n = sessNow();
+        const prev = reg ? Number(reg.sessions) || 0 : 0;
+        const base = total;
+        const next = addEl.checked ? Math.max(0, base - prev + n) : base;
+        sheet.querySelector("#regRoundPreview").textContent = addEl.checked
+          ? `저장하면 총 회차 ${base} → ${next}회`
+          : `총 회차는 그대로 ${base}회`;
+      };
+      const autoAmt = () => {
+        if (manualAmt) return;
+        const n = sessNow();
+        amtEl.value = unit && n ? commaNum(unit * n) : "";
+      };
+
+      sheet.querySelectorAll("[data-kind]").forEach((b) => {
+        b.onclick = () => {
+          sel.kind = b.dataset.kind;
+          sheet.querySelectorAll("[data-kind]").forEach((x) => x.classList.toggle("on", x.dataset.kind === sel.kind));
+        };
+      });
+      sheet.querySelectorAll("[data-sess]").forEach((b) => {
+        b.onclick = () => {
+          sessEl.value = b.dataset.sess;
+          manualAmt = false;
+          paintSess(); paintChips(); autoAmt(); paintPreview();
+        };
+      });
+      sessEl.addEventListener("input", () => {
+        sessEl.value = String(sessEl.value).replace(/[^0-9]/g, "").slice(0, 4);
+        paintSess(); paintChips(); autoAmt(); paintPreview();
+      });
+      amtEl.addEventListener("input", () => {
+        manualAmt = true;
+        amtEl.value = commaNum(amtEl.value);
+      });
+      addEl.addEventListener("change", paintPreview);
+
+      paintSess(); paintChips(); paintPreview();
+
+      sheet.querySelector("[data-cancel]").onclick = closeSheet;
+      sheet.querySelector("[data-ok]").onclick = async () => {
+        const btn = sheet.querySelector("[data-ok]");
+        const n = sessNow();
+        const amount = Number(String(amtEl.value).replace(/[^0-9]/g, "")) || 0;
+        if (!n && !amount) return toast("회차나 결제금액을 입력하세요");
+        const entry = {
+          date: sheet.querySelector("#regDate").value || todayISO(),
+          kind: sel.kind,
+          sessions: n,
+          amount,
+          memo: sheet.querySelector("#regMemo").value.trim(),
+          addToRounds: addEl.checked
+        };
+        btn.disabled = true; btn.textContent = "저장 중…";
+        try {
+          if (reg) await Store.updateRegistration(m.id, reg.id, entry);
+          else await Store.addRegistration(m.id, entry);
+          closeSheet();
+          toast(reg ? "결제 이력을 수정했습니다" : "재등록 · 결제를 저장했습니다");
+          rerender();
+        } catch (e) {
+          btn.disabled = false; btn.textContent = reg ? "수정" : "저장";
+          toast(e.message || "저장 실패");
+        }
+      };
+    }
+  });
+}
+
+/* =========================================================
+   요약
+   ========================================================= */
 function summaryTab(m) {
   const logs = m.bodyLogs || [];
   const w = firstLast(m, "weight"), s = firstLast(m, "smm"), f = firstLast(m, "fatKg");
@@ -442,7 +635,7 @@ function summaryTab(m) {
   const after = useBody ? afterBody : useIn ? afterIn : null;
 
   return `
-    <div class="stat-grid">
+    <div class="stat-grid" style="margin-top:10px">
       ${statCard({ k: "체중", v: w.last, unit: "kg", delta: w.delta, metric: "weight" })}
       ${statCard({ k: "골격근량", v: s.last, unit: "kg", delta: s.delta, metric: "smm" })}
       ${statCard({ k: "체지방량", v: f.last, unit: "kg", delta: f.delta, metric: "fatKg" })}
@@ -745,6 +938,23 @@ export function mountMemberDetail(member, tab, rerender) {
       return toast(ok ? "회원 공유 링크를 복사했습니다" : "복사 실패");
     }
     if (act === "edit-member") return editMemberSheet(m, rerender);
+    if (act === "reg-add") return registrationSheet(m, rerender);
+    if (act === "reg-edit") return registrationSheet(m, rerender, b.dataset.rid);
+    if (act === "reg-del") {
+      const r = (m.registrations || []).find((x) => x.id === b.dataset.rid);
+      if (!r) return;
+      const ok = await confirmSheet({
+        title: "결제 이력 삭제",
+        body: `${r.date ? r.date.replace(/-/g, ".") + " " : ""}${r.kind} ${r.sessions}회 · ${Secret.money(r.amount)} 기록을 지웁니다. 총 회차(진행 회차)는 그대로 둡니다.`,
+        ok: "삭제", danger: true
+      });
+      if (!ok) return;
+      try {
+        await Store.deleteRegistration(m.id, r.id);
+        toast("결제 이력을 삭제했습니다"); rerender();
+      } catch (err) { toast(err.message); }
+      return;
+    }
     if (act === "goal-edit") return goalSheet(m, rerender);
     if (act === "period-edit") return periodSheet(m, rerender);
     if (act === "period-today") {

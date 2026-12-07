@@ -53,6 +53,9 @@ export function defaultMemberFields(m = {}) {
     painMemo: m.painMemo || "",
     painUpdated: m.painUpdated || "",
     roundHistory: Array.isArray(m.roundHistory) ? m.roundHistory.slice() : [],
+    /* 💳 재등록·결제 이력 (서버 app_settings.member_extras 에 회원별로 저장) */
+    registrations: Array.isArray(m.registrations) ? m.registrations.map(rowToRegistration).filter(Boolean) : [],
+    unitPrice: Number(m.unitPrice) || 0,
     period: m.period && typeof m.period === "object" ? { ...m.period } : { on: false, start: "", cycle: 28, len: 5, symptoms: [] },
     bodyLogs: m.bodyLogs || [],
     sessions: m.sessions || [],
@@ -164,6 +167,35 @@ function rowToRound(h) {
   };
 }
 
+/* 💳 재등록·결제 한 건 — { id, date, kind, sessions, amount, memo, share }
+ *  share: 같은 회차권을 함께 쓰는 회원(부부·가족)에게 금액을 나눠 넣은 경우 공유 출처 표시.
+ *         재등록 건수를 셀 때 같은 share 는 한 번만 센다. */
+function rowToRegistration(r) {
+  if (!r || typeof r !== "object") return null;
+  const sessions = r.sessions === null || r.sessions === undefined || r.sessions === "" ? 0 : Number(String(r.sessions).replace(/[^0-9.\-]/g, ""));
+  const amount = r.amount === null || r.amount === undefined || r.amount === "" ? 0 : Number(String(r.amount).replace(/[^0-9.\-]/g, ""));
+  const kind = r.kind === "신규" ? "신규" : "재등록";
+  const date = String(r.date || "").slice(0, 10);
+  if (!Number.isFinite(sessions) && !Number.isFinite(amount) && !date) return null;
+  return {
+    id: String(r.id || "rg_" + Math.random().toString(36).slice(2, 10)),
+    date,
+    kind,
+    sessions: Number.isFinite(sessions) ? sessions : 0,
+    amount: Number.isFinite(amount) ? amount : 0,
+    memo: String(r.memo || ""),
+    share: String(r.share || "")
+  };
+}
+
+/* 날짜 내림차순(최근 먼저). 날짜가 비어 있는 건은 뒤로. */
+function registrationSort(a, b) {
+  const da = String(a.date || ""), db = String(b.date || "");
+  if (da && db && da !== db) return db.localeCompare(da);
+  if (da !== db) return da ? -1 : 1;
+  return String(b.id).localeCompare(String(a.id));
+}
+
 function rowToPeriod(p) {
   if (!p || typeof p !== "object") return { on: false, start: "", cycle: 28, len: 5, symptoms: [] };
   return {
@@ -184,6 +216,8 @@ function applyExtras(m, e) {
   m.painUpdated = String(e?.pain_updated || "");
   m.roundHistory = (Array.isArray(e?.history) ? e.history : []).map(rowToRound).filter((h) => h.date || h.round !== null);
   m.period = rowToPeriod(e?.period);
+  m.registrations = (Array.isArray(e?.registrations) ? e.registrations : []).map(rowToRegistration).filter(Boolean);
+  m.unitPrice = Number(String(e?.unit_price ?? e?.unitPrice ?? 0).replace(/[^0-9]/g, "")) || 0;
   return m;
 }
 
@@ -202,6 +236,16 @@ function extrasWire(m) {
       len: Number(m.period?.len) || 5,
       symptoms: Array.isArray(m.period?.symptoms) ? m.period.symptoms.map(String) : []
     },
+    unit_price: Number(m.unitPrice) || 0,
+    registrations: (Array.isArray(m.registrations) ? m.registrations : []).map((r) => ({
+      id: String(r.id || ""),
+      date: String(r.date || ""),
+      kind: r.kind === "신규" ? "신규" : "재등록",
+      sessions: Number(r.sessions) || 0,
+      amount: Number(r.amount) || 0,
+      memo: String(r.memo || ""),
+      share: String(r.share || "")
+    })),
     history: (Array.isArray(m.roundHistory) ? m.roundHistory : []).slice(-80).map((h) => ({
       round: h.round === null || h.round === undefined || h.round === "" ? null : Number(h.round),
       date: String(h.date || ""),
@@ -461,7 +505,10 @@ export const Store = {
       painMemo: patch.painMemo ?? m.painMemo ?? "",
       painUpdated: patch.painUpdated ?? m.painUpdated ?? "",
       roundHistory: patch.roundHistory ? patch.roundHistory.slice() : (m.roundHistory || []).slice(),
-      period: patch.period ? { ...patch.period } : (m.period ? { ...m.period } : { on: false, start: "", cycle: 28, len: 5, symptoms: [] })
+      period: patch.period ? { ...patch.period } : (m.period ? { ...m.period } : { on: false, start: "", cycle: 28, len: 5, symptoms: [] }),
+      /* 다른 항목을 저장할 때도 결제 이력이 지워지지 않도록 항상 함께 보낸다 */
+      registrations: patch.registrations ? patch.registrations.map(rowToRegistration).filter(Boolean) : (m.registrations || []).slice(),
+      unitPrice: patch.unitPrice !== undefined ? (Number(patch.unitPrice) || 0) : (Number(m.unitPrice) || 0)
     };
     await this._writeExtras(id, next);
     Object.assign(m, next);
@@ -511,6 +558,106 @@ export const Store = {
     if (added.length) return { key: "worse", label: `신규 ${added.length}` };
     if (gone.length) return { key: "better", label: `호전 ${gone.length}` };
     return now.size ? { key: "same", label: "유지" } : { key: "none", label: "특이 없음" };
+  },
+
+  /* ---- 💳 재등록 · 결제 이력 ---- */
+  registrations(memberOrId) {
+    const m = typeof memberOrId === "string" ? this.get(memberOrId) : memberOrId;
+    return [...(m?.registrations || [])].sort(registrationSort);
+  },
+
+  /* 한 회원의 결제 요약 — 잔여 세션·진행 회차·누적 결제·재등록 횟수 */
+  payInfo(memberOrId) {
+    const m = typeof memberOrId === "string" ? this.get(memberOrId) : memberOrId;
+    const regs = this.registrations(m);
+    const total = Number(m?.roundsTotal) || 0;
+    const done = Number(m?.roundsDone) || 0;
+    const totalPaid = regs.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    const renewCount = regs.filter((r) => r.kind === "재등록").length;
+    const last = regs.find((r) => r.date);
+    return {
+      total, done, remain: Math.max(0, total - done), donePct: total ? Math.min(100, Math.round((done / total) * 100)) : 0,
+      count: regs.length, renewCount, totalPaid,
+      lastDate: last?.date || "", lastAmount: last?.amount || 0,
+      unitPrice: Number(m?.unitPrice) || 0
+    };
+  },
+
+  /* 여러 회원 합계 — 홈 `재등록` 탭 요약 카드
+   *  · 총결제금액: 공유 회차권은 절반씩 나눠 들어 있어 그대로 더하면 원래 금액이 된다.
+   *  · 재등록 건수: 같은 공유 행(share)은 한 번만 센다. */
+  paymentStats(members) {
+    const list = members || this.members();
+    let totalPaid = 0, totalRemain = 0, renewCount = 0, withPay = 0;
+    const seen = new Set();
+    list.forEach((m) => {
+      const info = this.payInfo(m);
+      totalPaid += info.totalPaid;
+      totalRemain += info.remain;
+      if (info.count) withPay += 1;
+      (m.registrations || []).forEach((r) => {
+        if (r.kind !== "재등록") return;
+        const key = r.share ? `share:${r.share}:${r.id}` : `m:${m.id}:${r.id}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        renewCount += 1;
+      });
+    });
+    return { totalPaid, totalRemain, renewCount, members: list.length, withPay };
+  },
+
+  async saveRegistrations(id, registrations) {
+    const m = this.get(id);
+    if (!m) throw new Error("회원을 찾을 수 없습니다");
+    const clean = (registrations || []).map(rowToRegistration).filter(Boolean);
+    await this.saveExtras(id, { registrations: clean });
+    return clean;
+  },
+
+  /* 결제 한 건 추가. addToRounds면 총 회차(rounds_total)도 함께 늘린다. */
+  async addRegistration(id, entry = {}) {
+    const m = this.get(id);
+    if (!m) throw new Error("회원을 찾을 수 없습니다");
+    const reg = rowToRegistration({
+      ...entry,
+      id: entry.id || uid("rg"),
+      date: entry.date || todayISO()
+    });
+    if (!reg) throw new Error("내용을 확인해 주세요");
+    const next = [...(m.registrations || []), reg];
+    await this.saveRegistrations(id, next);
+    if (entry.addToRounds) {
+      await this.updateMember(id, { roundsTotal: (Number(m.roundsTotal) || 0) + (Number(reg.sessions) || 0) });
+    }
+    return reg;
+  },
+
+  /* 결제 한 건 수정. addToRounds면 회차 차이만큼 총 회차를 맞춘다. */
+  async updateRegistration(id, regId, entry = {}) {
+    const m = this.get(id);
+    if (!m) throw new Error("회원을 찾을 수 없습니다");
+    const prev = (m.registrations || []).find((r) => r.id === regId);
+    if (!prev) throw new Error("결제 이력을 찾을 수 없습니다");
+    const reg = rowToRegistration({ ...prev, ...entry, id: regId });
+    const next = (m.registrations || []).map((r) => (r.id === regId ? reg : r));
+    await this.saveRegistrations(id, next);
+    if (entry.addToRounds) {
+      const diff = (Number(reg.sessions) || 0) - (Number(prev.sessions) || 0);
+      if (diff) await this.updateMember(id, { roundsTotal: Math.max(0, (Number(m.roundsTotal) || 0) + diff) });
+    }
+    return reg;
+  },
+
+  async deleteRegistration(id, regId, { removeFromRounds = false } = {}) {
+    const m = this.get(id);
+    if (!m) throw new Error("회원을 찾을 수 없습니다");
+    const prev = (m.registrations || []).find((r) => r.id === regId);
+    if (!prev) return null;
+    await this.saveRegistrations(id, (m.registrations || []).filter((r) => r.id !== regId));
+    if (removeFromRounds && Number(prev.sessions)) {
+      await this.updateMember(id, { roundsTotal: Math.max(0, (Number(m.roundsTotal) || 0) - Number(prev.sessions)) });
+    }
+    return prev;
   },
 
   /* ---- 날짜별 회원 특이사항 ---- */
