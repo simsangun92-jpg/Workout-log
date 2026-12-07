@@ -1,14 +1,14 @@
 /* app.js — 부트·라우터·회원 목록·오늘 현황·설정 */
 import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, copyText } from "./util.js";
-import { Store, Pin, Cloud } from "./store.js?v=166";
-import { Workout } from "./workout.js?v=166";
+import { Store, Pin, Cloud } from "./store.js?v=167";
+import { Workout } from "./workout.js?v=167";
 import { topBar, avatar, deltaChip, emptyState, noteRow } from "./ui.js";
-import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=166";
-import { renderAI, mountAI } from "./ai.js?v=166";
-import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=166";
-import { periodInfo, shortBadge } from "./period.js?v=166";
+import { renderMemberDetail, mountMemberDetail, renderBodyForm, mountBodyForm, renderRoutineForm, mountRoutineForm, renderPortal, mountPortal, resetPortalExpand } from "./member.js?v=167";
+import { renderAI, mountAI } from "./ai.js?v=167";
+import { renewalInfo, renewalLabel, renewalList, renewalSoonList, expiredList } from "./renewal.js?v=167";
+import { periodInfo, shortBadge } from "./period.js?v=167";
 
-const VERSION = "1.7.0";
+const VERSION = "1.7.2";
 let gateUnlocked = false;
 let syncStop = null;
 let lastZone = "today"; // 홈 마지막 구역 (회원 상세에서 돌아올 때 그 구역으로)
@@ -682,7 +682,7 @@ function renderSessionView(member, r) {
 /* ---------------- portal ---------------- */
 async function renderPortalView(code) {
   document.title = "운동 기록";
-  renderInto(`<div class="boot"><div class="boot-logo"><img src="./img/wooni-workout.png" style="width:64px" alt=""></div><div class="boot-text">기록을 불러오는 중…</div></div>`);
+  renderInto(`<div class="boot"><div class="boot-logo sm"><img src="./img/wooni-workout.png" alt=""></div><div class="boot-text">기록을 불러오는 중…</div></div>`);
   let member = null, loadErr = null;
   try { member = await Store.portalLoad(code); } catch (e) { loadErr = e.message || String(e); console.warn(e); }
   if (!member) {

@@ -44,9 +44,13 @@ img{display:block;max-width:100%}
 .app.no-nav{padding-bottom:24px}
 
 /* boot */
-.boot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:80vh;color:var(--muted)}
-.boot-logo{font-size:40px;filter:drop-shadow(0 6px 18px rgba(249,115,22,.35))}
+.boot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:80vh;color:var(--muted)}
+.boot-logo{width:136px;max-width:42vw;display:flex;justify-content:center;filter:drop-shadow(0 12px 30px rgba(249,115,22,.30))}
+.boot-logo img{display:block;width:100%;height:auto;animation:bootFloat 2.6s ease-in-out infinite}
+.boot-logo.sm{width:78px}
 .boot-text{font-size:13px;letter-spacing:.02em}
+@keyframes bootFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.02)}}
+@media (prefers-reduced-motion:reduce){.boot-logo img{animation:none}}
 
 /* header */
 header.top{
