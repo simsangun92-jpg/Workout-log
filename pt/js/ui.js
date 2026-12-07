@@ -1,5 +1,5 @@
 /* ui.js — 화면 공통 조각 */
-import { esc, fmtDate, fmtDelta, fmtNum, fmt1, Secret } from "./util.js";
+import { esc, fmtDate, fmtDelta, fmtNum, fmt1, Secret } from "./util.js?v=174";
 
 /* 💳 시크릿(금액 숨김) 토글 버튼 — 홈·회원 상세 헤더 */
 export function secretBtn() {

@@ -2,7 +2,7 @@
  *  · 몸 기록 화면(member.js)과 체중·식단 AI 피드백 창(weight-ai.js)이 같은 구현을 함께 쓴다.
  *  · 압축은 util.js 의 compressImage() 를 그대로 쓴다(중복 구현 없음).
  */
-import { esc } from "./util.js";
+import { esc } from "./util.js?v=174";
 
 /** 기록(log)의 photos[kind] 를 항상 배열로 */
 export function photoList(log, kind) {

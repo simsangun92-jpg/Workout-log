@@ -5,11 +5,11 @@
  *    「📋 카톡 복사」·「💾 몸 기록에 저장」을 제공한다.
  *  · 전날 식단 사진이 있으면 URL 을 images 로 함께 보낸다(Edge Function 이 사진을 읽는 경우).
  */
-import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressImage, todayISO } from "./util.js";
-import { photoList, pickPhotoSource } from "./photo.js?v=173";
-import { Store, Cloud, Pin } from "./store.js?v=173";
-import { painLabels } from "./bodymap.js?v=173";
-import { periodInfo, symptomLabels } from "./period.js?v=173";
+import { esc, toast, fmtDate, fmt1, copyText, openSheet, closeSheet, compressImage, todayISO } from "./util.js?v=174";
+import { photoList, pickPhotoSource } from "./photo.js?v=174";
+import { Store, Cloud, Pin } from "./store.js?v=174";
+import { painLabels } from "./bodymap.js?v=174";
+import { periodInfo, symptomLabels } from "./period.js?v=174";
 
 export const WEIGHT_CHIP = "전날 식단·오늘 체중 비교 피드백";
 

@@ -5,7 +5,7 @@
  *    아니면 같은 종목의 첫 기록 vs 최근 기록 '기록 변화' 카드(B).
  *  · Canvas API 로만 그린다(외부 라이브러리 없음). DB 쓰기 없음(읽기 전용).
  */
-import { openSheet, closeSheet, toast, downloadBlob, todayISO } from "./util.js";
+import { openSheet, closeSheet, toast, downloadBlob, todayISO } from "./util.js?v=174";
 
 const C = {
   bg: "#14161A", panel: "#1C1F25", panelHi: "#241a12",

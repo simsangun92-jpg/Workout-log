@@ -1,17 +1,17 @@
 /* member.js — 회원 상세(요약·몸기록·수업·수업 흐름·루틴) / 몸 기록 입력 / 회원 공유 화면 */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode, Secret, won, commaNum } from "./util.js";
-import { photoList, pickPhotoSource } from "./photo.js?v=173";
-import { Store, Pin, Cloud } from "./store.js?v=173";
-import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js";
-import { compareHTML, initCompares, exportComparePNG } from "./compare.js";
-import { Workout, PARTS, partGroup } from "./workout.js";
-import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow, secretBtn } from "./ui.js";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=173";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=173";
-import { renewalInfo, renewalLabel } from "./renewal.js?v=173";
-import { openShareCard } from "./sharecard.js?v=173";
-import { bodyMapHTML, painLabels } from "./bodymap.js?v=173";
-import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=173";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode, Secret, won, commaNum } from "./util.js?v=174";
+import { photoList, pickPhotoSource } from "./photo.js?v=174";
+import { Store, Pin, Cloud } from "./store.js?v=174";
+import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js?v=174";
+import { compareHTML, initCompares, exportComparePNG } from "./compare.js?v=174";
+import { Workout, PARTS, partGroup } from "./workout.js?v=174";
+import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow, secretBtn } from "./ui.js?v=174";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=174";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=174";
+import { renewalInfo, renewalLabel } from "./renewal.js?v=174";
+import { openShareCard } from "./sharecard.js?v=174";
+import { bodyMapHTML, painLabels } from "./bodymap.js?v=174";
+import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=174";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },

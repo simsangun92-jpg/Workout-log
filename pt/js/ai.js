@@ -3,13 +3,13 @@
  *  · 서버(Supabase Edge Function pt-ai-assistant)가 PIN을 확인하고 Gemini를 호출한다.
  *  · API 키는 브라우저에 없다(Edge Function Secret).
  */
-import { esc, toast, todayISO, fmtDate, fmtNum, fmt1 } from "./util.js";
-import { Store, Cloud, Pin } from "./store.js?v=173";
-import { Workout } from "./workout.js";
-import { topBar } from "./ui.js";
-import { renewalInfo, renewalLabel } from "./renewal.js";
-import { painLabels } from "./bodymap.js?v=173";
-import { periodInfo, symptomLabels } from "./period.js?v=173";
+import { esc, toast, todayISO, fmtDate, fmtNum, fmt1 } from "./util.js?v=174";
+import { Store, Cloud, Pin } from "./store.js?v=174";
+import { Workout } from "./workout.js?v=174";
+import { topBar } from "./ui.js?v=174";
+import { renewalInfo, renewalLabel } from "./renewal.js?v=174";
+import { painLabels } from "./bodymap.js?v=174";
+import { periodInfo, symptomLabels } from "./period.js?v=174";
 
 function goalPainBrief(m) {
   return {
@@ -30,7 +30,7 @@ function goalPainBrief(m) {
     })()
   };
 }
-import { WEIGHT_CHIP, isWeightChip, weightDietContext, latestWeightDate, cacheGet as weightCacheGet, askWeightFeedback } from "./weight-ai.js?v=173";
+import { WEIGHT_CHIP, isWeightChip, weightDietContext, latestWeightDate, cacheGet as weightCacheGet, askWeightFeedback } from "./weight-ai.js?v=174";
 
 /* 대화 저장 키 — 전체 AI 탭과 회원별 AI 탭을 분리한다 */
 const SS_GLOBAL = "ptlog_ai_chat_global";
