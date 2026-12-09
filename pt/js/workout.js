@@ -1,9 +1,9 @@
 /* workout.js — PT 수업 운동 기록 (직전 수업 배너·말로 채우기·세트 증감·순서·타이머·요약 복사) */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js?v=175";
-import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=175";
-import { Cloud, Pin } from "./store.js?v=175";
-import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=175";
-import { periodInfo } from "./period.js?v=175";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, vibrate, beep, copyText, todayISO, fmtDate, parseWeight, fmtNum, fmtVolume, fmtDelta, parseISO } from "./util.js?v=176";
+import { parseSession, qpNorm, qpGuessPart } from "./quick-parse.js?v=176";
+import { Cloud, Pin } from "./store.js?v=176";
+import { bodyMapHTML, painLabel, painLabels } from "./bodymap.js?v=176";
+import { periodInfo } from "./period.js?v=176";
 
 /* 🎯🩺 회차 체크 — 이번 수업의 목표·통증 상태 */
 function checkSummary(check) {
@@ -497,13 +497,7 @@ export const Workout = {
       if (act === "load-routine") return this.loadRoutine();
       if (act === "add-ex") return this.addExerciseSheet();
       if (act === "del-session") return this.deleteSession();
-      if (act === "del-ex") {
-        const [removed] = d.exercises.splice(idx, 1);
-        this.rerender();
-        return toast(`${removed.name || "종목"} 삭제`, {
-          undo: () => { d.exercises.splice(Math.min(idx, d.exercises.length), 0, removed); this.rerender(); }
-        });
-      }
+      if (act === "del-ex") return this.deleteExerciseAt(idx);
       if (act === "up" || act === "down") {
         const to = act === "up" ? idx - 1 : idx + 1;
         if (to < 0 || to >= d.exercises.length) return;
@@ -689,6 +683,19 @@ export const Workout = {
     });
   },
 
+  /* 종목 카드·변경 시트에서 같은 방식으로 지운다 — 토스트의 [되돌리기]로 원래 자리에 되살아난다 */
+  deleteExerciseAt(idx) {
+    const d = this.draft;
+    const ex = d && d.exercises[idx];
+    if (!ex) return;
+    const [removed] = d.exercises.splice(idx, 1);
+    closeSheet();
+    this.rerender();
+    return toast(`${removed.name || "종목"} 삭제`, {
+      undo: () => { d.exercises.splice(Math.min(idx, d.exercises.length), 0, removed); this.rerender(); }
+    });
+  },
+
   editExerciseSheet(idx) {
     const ex = this.draft.exercises[idx];
     openSheet(`<h3>종목 변경</h3><p class="sub">이름·부위·목표를 고칩니다.</p>
@@ -698,8 +705,10 @@ export const Workout = {
         <div class="field"><label>휴식(초)</label><input class="input" id="exRest" type="number" value="${ex.rest}"></div>
       </div>
       <div class="field"><label>목표</label><input class="input" id="exGoal" value="${esc(ex.goal || "")}" placeholder="3 x 10~12"></div>
-      <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>저장</button></div>`, {
+      <div class="btn-row mt10"><button class="btn" data-cancel>취소</button><button class="btn primary" data-ok>저장</button></div>
+      <button class="btn block ghost danger mt10" data-del-ex>이 종목 삭제</button>`, {
       onMount(sheet) {
+        sheet.querySelector("[data-del-ex]").onclick = () => Workout.deleteExerciseAt(idx);
         sheet.querySelector("[data-cancel]").onclick = closeSheet;
         sheet.querySelector("[data-ok]").onclick = () => {
           const name = sheet.querySelector("#exName").value.trim();
@@ -909,7 +918,6 @@ function exerciseCard(ex, i, prev, total = 99) {
         <button class="mini" data-act="up" ${i === 0 ? "disabled" : ""} aria-label="위로">▲</button>
         <button class="mini" data-act="down" ${i === total - 1 ? "disabled" : ""} aria-label="아래로">▼</button>
         <button class="mini" data-act="edit-ex" aria-label="변경">✎</button>
-        <button class="mini" data-act="del-ex" aria-label="삭제">✕</button>
       </div>
     </div>
     ${chips}
@@ -934,6 +942,7 @@ function exerciseCard(ex, i, prev, total = 99) {
       </select>
       <input class="ex-memo" data-k="exmemo" value="${esc(ex.memo || "")}" placeholder="세트 메모 (예: 왼쪽 무릎 각도)" style="margin-top:0">
     </div>
+    <button class="ex-del" data-act="del-ex" aria-label="${esc(ex.name || "종목")} 종목 삭제">종목 삭제</button>
   </div>`;
 }
 

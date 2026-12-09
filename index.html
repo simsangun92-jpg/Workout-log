@@ -260,10 +260,30 @@
   }
   .fold-btn:active { color: var(--accent); border-color: var(--accent); }
   .del-ex-btn {
-    border: 1px solid var(--border); background: transparent; color: var(--muted);
-    padding: 7px 11px; min-height: 32px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    border: 1px solid rgba(239,68,68,0.36); background: rgba(239,68,68,0.09); color: #fca5a5;
+    padding: 7px 12px; min-height: 34px; border-radius: 8px; font-size: 11.5px; font-weight: 800; cursor: pointer;
   }
-  .del-ex-btn:active { color: var(--danger); border-color: var(--danger); }
+  .del-ex-btn:active { background: rgba(239,68,68,0.22); border-color: var(--danger); color: #fecaca; }
+  .hidden-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 2px 0 10px; padding: 9px 12px; border: 1px dashed var(--border); border-radius: 12px;
+    font-size: 12px; font-weight: 700; color: var(--muted);
+  }
+  .hidden-restore {
+    border: 1px solid var(--border); background: var(--card2); color: var(--text);
+    padding: 6px 11px; min-height: 30px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .hidden-restore:active { border-color: var(--accent); color: var(--accent); }
+  .hidden-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 0; border-bottom: 1px solid var(--border);
+  }
+  .hidden-row:last-child { border-bottom: none; }
+  .hidden-name { font-size: 13.5px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast-undo {
+    border: none; background: #121214; color: var(--accent); font-size: 12px; font-weight: 900;
+    border-radius: 999px; padding: 4px 10px; margin-left: 8px; cursor: pointer;
+  }
   .sheet-wrap {
     position: fixed; inset: 0; z-index: 60; display: none;
     background: rgba(0,0,0,0.62); align-items: flex-end; justify-content: center;
@@ -305,6 +325,8 @@
     color: var(--muted); border-radius: 12px; padding: 11px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
   }
   .btn-reset:active { color: var(--accent); border-color: var(--accent); }
+  .btn-reset.danger { color: #fca5a5; border-color: rgba(239,68,68,0.34); background: rgba(239,68,68,0.08); }
+  .btn-reset.danger:active { color: #fecaca; border-color: var(--danger); background: rgba(239,68,68,0.2); }
   /* 🎙️ 한 줄/음성 입력 */
   .qi-card {
     background: linear-gradient(180deg, rgba(249,115,22,0.10), rgba(249,115,22,0.02));
@@ -564,6 +586,7 @@ function normalizeState(s) {
   if (!s.custom || typeof s.custom !== "object") s.custom = {};        // day -> 추가한 종목[]
   if (!s.overrides || typeof s.overrides !== "object") s.overrides = {}; // day -> { 기본종목id: {name, goal} }
   if (!s.order || typeof s.order !== "object") s.order = {};             // day -> 종목 id 순서 배열
+  if (!s.hidden || typeof s.hidden !== "object") s.hidden = {};          // day -> 숨긴 기본 종목 id[]
   if (!s.collapsed || typeof s.collapsed !== "object") s.collapsed = {}; // day -> { 종목id: true(접힘) }
   if (!s.meta || typeof s.meta !== "object") s.meta = {};
   if (!s.meta.t || typeof s.meta.t !== "object") s.meta.t = {};           // 부분별 마지막 수정 시각(기기 간 병합 기준)
@@ -607,12 +630,22 @@ function touchSection(section, dayKey) {
   });
 }
 
-function showToast(msg) {
+let TOAST_UNDO = null;
+function showToast(msg, undoFn) {
   const el = document.getElementById("toast");
-  el.textContent = msg;
+  TOAST_UNDO = typeof undoFn === "function" ? undoFn : null;
+  el.innerHTML = TOAST_UNDO
+    ? `${esc(msg)}<button class="toast-undo" onclick="runToastUndo()">되돌리기</button>`
+    : esc(msg);
   el.style.display = "block";
   clearTimeout(window._toastT);
-  window._toastT = setTimeout(() => { el.style.display = "none"; }, 2200);
+  window._toastT = setTimeout(() => { el.style.display = "none"; TOAST_UNDO = null; }, TOAST_UNDO ? 5200 : 2200);
+}
+function runToastUndo() {
+  const fn = TOAST_UNDO;
+  TOAST_UNDO = null;
+  document.getElementById("toast").style.display = "none";
+  if (fn) fn();
 }
 
 // ================= 세트 값 해석 · 표기 =================
@@ -933,6 +966,21 @@ function customExercises(dayKey) {
   return Array.isArray(list) ? list : [];
 }
 
+// 기본 루틴 종목을 지울 때는 지우지 않고 '숨김'으로 표시한다 — 새로고침·기기 변경 뒤에도 그대로 유지되고,
+// 언제든 '되살리기'로 원래 순서 자리에 돌아온다.
+function hiddenExercises(dayKey) {
+  const list = state.hidden[dayKey];
+  return Array.isArray(list) ? list : [];
+}
+
+// 숨긴 기본 종목 중 지금도 루틴에 있는 것만 이름과 함께 (되살리기 목록·안내줄에 쓴다)
+function hiddenBaseExercises(dayKey) {
+  return hiddenExercises(dayKey)
+    .map(id => baseExercises(dayKey).filter(ex => ex.id === id)[0])
+    .filter(Boolean)
+    .map(ex => withOverride(dayKey, ex));
+}
+
 function isCustomId(exId) {
   return String(exId || "").indexOf("custom_") === 0;
 }
@@ -958,22 +1006,28 @@ function ensureOrder(dayKey) {
   return out;
 }
 
-// 화면·저장·히스토리·복사에 쓰는 그 날의 실제 종목 목록 (state.order 순서대로)
+// 화면·저장·히스토리·복사에 쓰는 그 날의 실제 종목 목록 (state.order 순서대로, 숨긴 종목은 빼고)
 function dayExercises(dayKey) {
   const byId = {};
   baseExercises(dayKey).map(ex => withOverride(dayKey, ex)).concat(customExercises(dayKey))
     .forEach(ex => { byId[ex.id] = ex; });
-  return ensureOrder(dayKey).map(id => byId[id]).filter(Boolean);
+  const hidden = hiddenExercises(dayKey);
+  return ensureOrder(dayKey).map(id => byId[id])
+    .filter(ex => ex && hidden.indexOf(ex.id) < 0);
 }
 
-// ▲ / ▼ — 한 칸 위·아래로 옮기고 그 순서를 저장한다
+// ▲ / ▼ — 화면에 보이는 이웃 종목과 자리를 바꾸고 그 순서를 저장한다 (숨긴 종목 자리는 건드리지 않음)
 function moveExercise(exId, dir) {
   const ord = ensureOrder(currentDay).slice();
-  const i = ord.indexOf(exId);
+  const hidden = hiddenExercises(currentDay);
+  const visible = ord.filter(id => hidden.indexOf(id) < 0);
+  const i = visible.indexOf(exId);
   const j = i + dir;
-  if (i < 0 || j < 0 || j >= ord.length) return;
-  ord.splice(i, 1);
-  ord.splice(j, 0, exId);
+  if (i < 0 || j < 0 || j >= visible.length) return;
+  const targetId = visible[j];
+  const pi = ord.indexOf(exId), pj = ord.indexOf(targetId);
+  ord[pi] = targetId;
+  ord[pj] = exId;
   state.order[currentDay] = ord;
   saveState("order");
   render();
@@ -1356,10 +1410,26 @@ function render() {
       </div>
       <div class="ex-foot">
         <button class="fold-btn" onclick="toggleFold('${ex.id}')">${folded ? "펼치기" : "접기"}</button>
-        ${isCustom ? `<button class="del-ex-btn" onclick="deleteExercise('${ex.id}')">종목 삭제</button>` : ""}
+        <button class="del-ex-btn" onclick="deleteExercise('${ex.id}')" aria-label="${esc(ex.name)} 종목 삭제">종목 삭제</button>
       </div>`;
     list.appendChild(card);
   });
+
+  if (!exList.length) {
+    const empty = document.createElement("div");
+    empty.className = "ex-card";
+    empty.style.cssText = "text-align:center;color:var(--muted);padding:26px 12px;line-height:1.6;";
+    empty.innerHTML = "이 날은 종목이 모두 숨겨져 있어요.<br>'운동 종목 추가'로 새 종목을 넣거나, 아래에서 되살릴 수 있어요.";
+    list.appendChild(empty);
+  }
+
+  const hid = hiddenBaseExercises(currentDay);
+  if (hid.length) {
+    const bar = document.createElement("div");
+    bar.className = "hidden-bar";
+    bar.innerHTML = `<span>숨긴 종목 ${hid.length}개</span><button class="hidden-restore" onclick="openHiddenSheet()">되살리기</button>`;
+    list.appendChild(bar);
+  }
 
   document.getElementById("doneCount").textContent = `${doneSets} / ${totalSets} 세트`;
 
@@ -1662,8 +1732,15 @@ function openEditSheet(exId) {
     </div>
     ${(!isCustom && hasOverride)
       ? `<button class="btn-reset" onclick="resetExercise()">원래 종목으로 되돌리기</button>`
-      : ""}`;
+      : ""}
+    <button class="btn-reset danger" onclick="deleteFromSheet()">이 종목 삭제</button>`;
   openSheet("editName");
+}
+
+function deleteFromSheet() {
+  const id = EDIT_ID;
+  closeSheet();
+  if (id) deleteExercise(id);
 }
 
 function submitEditExercise() {
@@ -1705,24 +1782,101 @@ function resetExercise() {
   showToast("원래 종목으로 되돌렸어요");
 }
 
+// 삭제 직전의 그 날 상태(종목·순서·입력값)를 통째로 담아 두었다가 '되돌리기'로 그대로 되살린다
+function dayStateSnapshot(dayKey) {
+  return JSON.stringify({
+    custom: state.custom[dayKey] || null,
+    hidden: state.hidden[dayKey] || null,
+    order: state.order[dayKey] || null,
+    draft: state.draft[dayKey] || null,
+    counts: state.counts[dayKey] || null,
+    overrides: state.overrides[dayKey] || null
+  });
+}
+
+function restoreDaySnapshot(dayKey, raw) {
+  let s = null;
+  try { s = JSON.parse(raw); } catch (e) { return; }
+  ["custom", "hidden", "order", "draft", "counts", "overrides"].forEach(k => {
+    if (!s || s[k] == null) delete state[k][dayKey];
+    else state[k][dayKey] = s[k];
+  });
+}
+
 function deleteExercise(exId) {
-  if (!isCustomId(exId)) return;
-  const ex = dayExercises(currentDay).filter(e => e.id === exId)[0];
+  const dayKey = currentDay;
+  const ex = dayExercises(dayKey).filter(e => e.id === exId)[0];
   if (!ex) return;
-  const d = state.draft[currentDay] && state.draft[currentDay][exId];
+  const isCustom = isCustomId(exId);
+  const d = state.draft[dayKey] && state.draft[dayKey][exId];
   const filled = d ? (d.sets || []).filter(s => (s || "").trim() !== "").length : 0;
+  const keepNote = isCustom
+    ? "(이미 저장한 기록은 그대로 남아요)"
+    : "(이미 저장한 기록은 그대로 남고, '되살리기'로 언제든 되돌릴 수 있어요)";
   const msg = filled
-    ? `"${ex.name}" 종목을 삭제할까요?\n지금 적어 둔 ${filled}세트 입력값도 함께 지워집니다.\n(이미 저장한 기록은 그대로 남아요)`
-    : `"${ex.name}" 종목을 삭제할까요?\n(이미 저장한 기록은 그대로 남아요)`;
+    ? `"${ex.name}" 종목을 삭제할까요?\n지금 적어 둔 ${filled}세트 입력값도 함께 지워집니다.\n${keepNote}`
+    : `"${ex.name}" 종목을 삭제할까요?\n${keepNote}`;
   if (!confirm(msg)) return;
-  state.custom[currentDay] = customExercises(currentDay).filter(e => e.id !== exId);
-  if (Array.isArray(state.order[currentDay])) state.order[currentDay] = state.order[currentDay].filter(id => id !== exId);
-  if (state.draft[currentDay]) delete state.draft[currentDay][exId];
-  if (state.counts[currentDay]) delete state.counts[currentDay][exId];
-  if (state.overrides[currentDay]) delete state.overrides[currentDay][exId];
-  saveState(["custom", "order", "draft", "counts", "overrides"]);
+
+  const snap = dayStateSnapshot(dayKey);
+  if (isCustom) {
+    state.custom[dayKey] = customExercises(dayKey).filter(e => e.id !== exId);
+    if (Array.isArray(state.order[dayKey])) state.order[dayKey] = state.order[dayKey].filter(id => id !== exId);
+    if (state.overrides[dayKey]) delete state.overrides[dayKey][exId];
+  } else {
+    const list = hiddenExercises(dayKey).slice();
+    if (list.indexOf(exId) < 0) list.push(exId);
+    state.hidden[dayKey] = list;   // 기본 종목은 지우지 않고 숨김 — 순서 자리는 그대로 둔다
+  }
+  if (state.draft[dayKey]) delete state.draft[dayKey][exId];
+  if (state.counts[dayKey]) delete state.counts[dayKey][exId];
+  saveState(["custom", "hidden", "order", "draft", "counts", "overrides"]);
   render();
-  showToast(`"${ex.name}" 종목을 삭제했어요`);
+  showToast(`"${ex.name}" 종목을 삭제했어요`, () => {
+    restoreDaySnapshot(dayKey, snap);
+    saveState(["custom", "hidden", "order", "draft", "counts", "overrides"]);
+    render();
+    showToast("종목을 되살렸어요");
+  });
+}
+
+// 숨긴 기본 종목 되살리기 — 개별 또는 전부
+function restoreHidden(ids) {
+  const dayKey = currentDay;
+  const list = hiddenExercises(dayKey).filter(id => ids.indexOf(id) < 0);
+  if (list.length) state.hidden[dayKey] = list; else delete state.hidden[dayKey];
+  saveState("hidden");
+  render();
+  if (document.getElementById("hiddenSheet")) {
+    if (hiddenBaseExercises(dayKey).length) openHiddenSheet();
+    else closeSheet();
+  }
+  showToast(ids.length > 1 ? `종목 ${ids.length}개를 되살렸어요` : "종목을 되살렸어요");
+}
+
+function restoreAllHidden() {
+  restoreHidden(hiddenBaseExercises(currentDay).map(ex => ex.id));
+}
+
+function openHiddenSheet() {
+  const hid = hiddenBaseExercises(currentDay);
+  if (!hid.length) { showToast("되살릴 종목이 없어요"); return; }
+  EDIT_ID = null;
+  document.getElementById("sheet").innerHTML = `
+    <div id="hiddenSheet">
+      <div class="sheet-title">숨긴 종목 되살리기</div>
+      <div class="sheet-sub">${esc((PROGRAM[currentDay] || {}).label || "")}에서 숨긴 기본 루틴 종목이에요. 되살리면 원래 순서 자리로 돌아와요.</div>
+      ${hid.map(ex => `
+        <div class="hidden-row">
+          <span class="hidden-name">${esc(ex.name)}</span>
+          <button class="hidden-restore" onclick="restoreHidden(['${ex.id}'])">되살리기</button>
+        </div>`).join("")}
+      <div class="sheet-btns">
+        <button class="btn btn-ghost" onclick="closeSheet()">닫기</button>
+        <button class="btn btn-save" onclick="restoreAllHidden();closeSheet();">전부 되살리기</button>
+      </div>
+    </div>`;
+  openSheet();
 }
 
 let timerInt = null, remSec = 90;
@@ -2301,7 +2455,8 @@ function hasRecords(s) {
   }));
   const custom = Object.keys(s.custom || {}).some(d => (s.custom[d] || []).length > 0);
   const overrides = Object.keys(s.overrides || {}).some(d => Object.keys(s.overrides[d] || {}).length > 0);
-  return hist || draft || custom || overrides;
+  const hidden = Object.keys(s.hidden || {}).some(d => (s.hidden[d] || []).length > 0);
+  return hist || draft || custom || overrides || hidden;
 }
 
 function stripMeta(s) { const c = cloneJSON(s || {}); delete c.meta; return c; }
@@ -2340,7 +2495,7 @@ function mergeStates(localIn, remoteIn) {
   });
 
   // ② day 별 최신 쪽 채택
-  ["custom", "overrides", "order", "counts", "draft"].forEach(section => {
+  ["custom", "overrides", "order", "counts", "draft", "hidden"].forEach(section => {
     const days = {};
     Object.keys(local[section] || {}).concat(Object.keys(remote[section] || {})).forEach(d => { days[d] = 1; });
     Object.keys(days).forEach(day => {

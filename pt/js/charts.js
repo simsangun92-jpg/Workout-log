@@ -1,5 +1,5 @@
 /* charts.js — 의존성 없는 SVG 차트 */
-import { fmtNum, fmtDate, parseISO } from "./util.js?v=175";
+import { fmtNum, fmtDate, parseISO } from "./util.js?v=176";
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 

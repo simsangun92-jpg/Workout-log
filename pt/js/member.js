@@ -1,17 +1,17 @@
 /* member.js — 회원 상세(요약·몸기록·수업·수업 흐름·루틴) / 몸 기록 입력 / 회원 공유 화면 */
-import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode, Secret, won, commaNum } from "./util.js?v=175";
-import { photoList, pickPhotoSource } from "./photo.js?v=175";
-import { Store, Pin, Cloud } from "./store.js?v=175";
-import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js?v=175";
-import { compareHTML, initCompares, exportComparePNG } from "./compare.js?v=175";
-import { Workout, PARTS, partGroup } from "./workout.js?v=175";
-import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow, secretBtn } from "./ui.js?v=175";
-import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=175";
-import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=175";
-import { renewalInfo, renewalLabel } from "./renewal.js?v=175";
-import { openShareCard } from "./sharecard.js?v=175";
-import { bodyMapHTML, painLabels } from "./bodymap.js?v=175";
-import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=175";
+import { $, $$, esc, toast, openSheet, closeSheet, confirmSheet, compressImage, todayISO, fmtDate, fmtNum, fmt1, fmtDelta, fmtVolume, parseISO, copyText, downloadBlob, makeShareCode, Secret, won, commaNum } from "./util.js?v=176";
+import { photoList, pickPhotoSource } from "./photo.js?v=176";
+import { Store, Pin, Cloud } from "./store.js?v=176";
+import { lineChart, distributionBars, barChart, miniSpark } from "./charts.js?v=176";
+import { compareHTML, initCompares, exportComparePNG } from "./compare.js?v=176";
+import { Workout, PARTS, partGroup } from "./workout.js?v=176";
+import { topBar, avatar, deltaChip, statCard, emptyState, memberHeadline, noteRow, secretBtn } from "./ui.js?v=176";
+import { renderAI as renderMemberAI, mountAI as mountMemberAI } from "./ai.js?v=176";
+import { weightAiHtml, openWeightFeedback, copyWeightFeedback, saveWeightFeedback } from "./weight-ai.js?v=176";
+import { renewalInfo, renewalLabel } from "./renewal.js?v=176";
+import { openShareCard } from "./sharecard.js?v=176";
+import { bodyMapHTML, painLabels } from "./bodymap.js?v=176";
+import { periodInfo, normalizePeriod, SYMPTOMS, careMessage, shortBadge, weightMark } from "./period.js?v=176";
 
 const METRICS = [
   { key: "weight", label: "체중", unit: "kg", digits: 1, color: "#f97316" },
@@ -1312,7 +1312,7 @@ function routineRow(e, i) {
     <div class="row" style="gap:6px">
       <span class="ex-idx">${i + 1}</span>
       <input class="input" data-k="name" value="${esc(e.name || "")}" placeholder="종목명" style="min-height:40px">
-      <button class="mini" data-rm-row="${i}">✕</button>
+      <button class="mini wide" data-rm-row="${i}" aria-label="${esc(e.name || "종목")} 삭제" title="종목 삭제">삭제</button>
     </div>
     <div class="grid3 mt6">
       <select class="input" data-k="part" style="min-height:38px;padding:6px 10px;font-size:12.5px">${PARTS.map((p) => `<option value="${p.key}"${p.key === (e.part || "하체") ? " selected" : ""}>${p.key}</option>`).join("")}</select>
@@ -1337,10 +1337,16 @@ export function mountRoutineForm(member, routineId, rerender) {
     const rm = e.target.closest("[data-rm-row]");
     if (rm) {
       sync();
-      rows.splice(Number(rm.dataset.rmRow), 1);
+      const idx = Number(rm.dataset.rmRow);
+      const [removed] = rows.splice(idx, 1);
       if (!rows.length) rows.push({ name: "", part: "하체", sets: 3, rest: 90, goal: "" });
       $("#rList").innerHTML = rows.map((r, i) => routineRow(r, i)).join("");
-      return;
+      return toast(`${removed?.name || "종목"} 삭제`, {
+        undo: () => {
+          rows.splice(Math.min(idx, rows.length), 0, removed);
+          $("#rList").innerHTML = rows.map((r, i) => routineRow(r, i)).join("");
+        }
+      });
     }
     const b = e.target.closest("[data-act]");
     if (!b) return;
