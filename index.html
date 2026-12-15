@@ -12,7 +12,7 @@
 <link rel="icon" href="./icon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <title>J.A.R.V.I.S. · 운동 기록</title>
-<link rel="stylesheet" href="./app.css?v=20261215e">
+<link rel="stylesheet" href="./app.css?v=20261215g">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -568,6 +568,9 @@ function renderCard(exList) {
   }).join("");
 
   const isCustom = isCustomId(ex.id);
+  const nameMatch = /\(([^)]*)\)\s*$/.exec(String(ex.name || ""));
+  const nameMain = nameMatch ? String(ex.name).slice(0, nameMatch.index).trim() || ex.name : ex.name;
+  const nameNote = nameMatch ? nameMatch[1].trim() : "";
   const card = document.createElement("div");
   card.className = "ex-card";
   card.id = "card_" + ex.id;
@@ -582,9 +585,10 @@ function renderCard(exList) {
           '</div>' +
           actRing(pct) +
         '</div>' +
-        '<h1 class="ex-title">' + esc(ex.name) + '</h1>' +
+        '<h1 class="ex-title">' + esc(nameMain) + '</h1>' +
         '<div class="ex-sub">' +
           '<span class="goal-chip">' + esc(ex.goal || "") + '</span>' +
+          (nameNote ? '<span class="goal-note">' + esc(nameNote) + '</span>' : "") +
           (isCustom ? '<span class="ex-tag">커스텀</span>' : "") +
           (allDone ? '<span class="done-badge">완료</span>' : "") +
           volHtml +

@@ -534,7 +534,8 @@ main { position: relative; z-index: 1; display: block; padding: 10px 12px 4px; m
 
 .ex-title {
   margin: 5px 0 6px;
-  font-size: 19px;
+  font-size: 18px;
+  word-break: keep-all;
   font-weight: 800;
   line-height: 1.18;
   letter-spacing: -0.035em;
@@ -544,6 +545,15 @@ main { position: relative; z-index: 1; display: block; padding: 10px 12px 4px; m
 }
 .ex-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: auto; }
 
+.goal-note {
+  font-size: 10px;
+  color: var(--mut);
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .goal-chip {
   font-family: var(--fm);
   font-size: 10.5px;
