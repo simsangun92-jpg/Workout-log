@@ -2,472 +2,114 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#121214">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#04070c">
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
 <link rel="icon" href="./icon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<title>운동 기록</title>
-<style>
-  :root {
-    --bg: #121214;
-    --card: #1b1c20;
-    --card2: #24262b;
-    --text: #f4f4f5;
-    --muted: #9ca3af;
-    --accent: #f97316;
-    --accent-soft: rgba(249,115,22,0.14);
-    --accent2: #f97316;
-    --done: #22c55e;
-    --danger: #ef4444;
-    --border: #2e3037;
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body {
-    margin: 0; padding: 0 0 92px 0;
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-    font-size: 15px; line-height: 1.45;
-  }
-  header {
-    position: sticky; top: 0; z-index: 20;
-    background: rgba(18, 18, 20, 0.95); backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 14px 10px;
-  }
-  .top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
-  .title { font-size: 18px; font-weight: 800; letter-spacing: -0.4px; }
-  .top-right { display: flex; align-items: center; gap: 6px; }
-  .date-badge { font-size: 12px; color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; font-weight: 700; }
-  .mode-btn {
-    border: 1px solid var(--border); background: var(--card); color: var(--text);
-    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
-  }
-  .mode-btn.active { background: var(--accent); color: #121214; border-color: var(--accent); }
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .tab {
-    border: 1px solid var(--border); background: var(--card); color: var(--muted);
-    padding: 9px 4px; border-radius: 10px; font-size: 13px; font-weight: 700;
-    text-align: center; cursor: pointer;
-  }
-  .tab.active { background: var(--accent); color: #121214; border-color: var(--accent); }
-  .container { padding: 12px 14px; max-width: 560px; margin: 0 auto; }
-  .day-banner {
-    background: linear-gradient(135deg, #1e1f24, #17181c); border: 1px solid var(--border); border-radius: 14px;
-    padding: 13px 14px; margin-bottom: 12px;
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  }
-  .day-banner .sub { font-size: 12px; color: var(--accent); font-weight: 700; margin-top: 2px; }
-  .ex-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-    padding: 13px; margin-bottom: 12px; overflow: hidden;
-  }
-  .ex-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 7px; }
-  .ex-name { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; min-width: 0; overflow-wrap: anywhere; }
-  .ex-goal { font-size: 12px; color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 6px; white-space: nowrap; font-weight: 700; }
-  .prev-box {
-    font-size: 12px; color: #d4d4d8; background: var(--card2);
-    border-left: 3px solid var(--accent); border-radius: 6px;
-    padding: 6px 9px; margin-bottom: 10px;
-  }
-  .prev-box.empty { border-left-color: var(--border); color: var(--muted); }
-  .prev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #e4e4e7; margin-bottom: 5px; }
-  .prev-tag { font-size: 10px; font-weight: 800; color: var(--accent); border: 1px solid rgba(249,115,22,0.45); border-radius: 5px; padding: 1px 5px; }
-  .prev-tag.real { color: var(--done); border-color: rgba(34,197,94,0.45); }
-  .prev-rir { font-size: 11px; font-weight: 700; color: var(--muted); }
-  .prev-sets { display: flex; flex-wrap: wrap; gap: 5px; }
-  .prev-chip {
-    border: 1px dashed #3f3f46; background: #101013; color: #d4d4d8;
-    border-radius: 7px; padding: 5px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
-  }
-  .prev-chip b { color: var(--accent); font-size: 10px; margin-right: 4px; }
-  .prev-chip:active { border-color: var(--accent); background: var(--accent-soft); }
-  .set-ctrl { display: flex; gap: 8px; margin-top: 9px; }
-  .set-btn {
-    flex: 1; min-height: 44px; border-radius: 11px; border: 1px solid var(--border);
-    background: var(--card2); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer;
-  }
-  .set-btn:active { background: var(--accent-soft); border-color: var(--accent); }
-  .set-btn.minus { max-width: 104px; color: var(--muted); }
-  .set-btn:disabled { opacity: 0.38; }
-  .sets-grid { display: flex; flex-direction: column; gap: 7px; }
-  .set-row {
-    background: #141417; border: 1px solid var(--border); border-radius: 11px;
-    padding: 9px 12px; display: flex; align-items: center; gap: 10px;
-    transition: border-color .15s, background .15s;
-  }
-  .set-row.done { border-color: var(--accent); background: rgba(249,115,22,0.11); }
-  .set-row.auto { border-style: dashed; }
-  .set-row.auto .set-inp { color: #c9c9d1; }
-  .auto-tag {
-    font-size: 9px; font-weight: 800; color: var(--accent); letter-spacing: 0.2px;
-    border: 1px solid rgba(249,115,22,0.45); border-radius: 4px; padding: 1px 3px; flex-shrink: 0;
-  }
-  .set-lbl {
-    font-size: 11px; color: var(--muted); width: 42px; font-weight: 800;
-    letter-spacing: 0.4px; text-transform: uppercase; flex-shrink: 0;
-  }
-  .set-lbl::before { content: "SET "; font-size: 9px; color: #71717a; display: block; line-height: 1; margin-bottom: 1px; }
-  .set-inp {
-    width: 100%; background: transparent; border: none; color: var(--text);
-    font-size: 17px; font-weight: 800; outline: none; min-width: 0; font-variant-numeric: tabular-nums;
-  }
-  .set-inp::placeholder { color: #3f3f46; font-weight: 500; font-size: 14px; }
-  .check-btn {
-    width: 34px; height: 34px; border-radius: 999px; border: 2px solid #3f3f46;
-    background: transparent; color: var(--muted); font-size: 15px; flex-shrink: 0; cursor: pointer;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .set-row.done .check-btn { background: var(--accent); color: #121214; border-color: var(--accent); font-weight: 900; }
-  .meta-row { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
-  .rir-select, .memo-inp {
-    background: #121214; border: 1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 9px; font-size: 13px; outline: none;
-  }
-  .rir-select { width: 92px; flex-shrink: 0; font-weight: 600; }
-  .memo-inp { width: 100%; }
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-  @media (max-width: 430px) {
-    .actions { grid-template-columns: 1fr; }
-  }
-  .btn {
-    border: none; border-radius: 12px; padding: 13px 12px; font-size: 14px; font-weight: 800;
-    cursor: pointer; text-align: center;
-  }
-  .btn-save { background: var(--accent); color: #121214; }
-  .btn-copy { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
-  .filter-row { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
-  .f-chip {
-    border: 1px solid var(--border); background: var(--card); color: var(--muted);
-    padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer;
-  }
-  .f-chip.active { background: var(--accent); color: #121214; border-color: var(--accent); }
-  .hist-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-    padding: 12px; margin-bottom: 10px;
-  }
-  .hist-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .hist-title { font-size: 15px; font-weight: 800; color: var(--accent); }
-  .del-btn {
-    border: 1px solid var(--border); background: transparent; color: var(--muted);
-    padding: 3px 8px; border-radius: 6px; font-size: 12px; cursor: pointer;
-  }
-  .hist-line { font-size: 13px; padding: 4px 0; border-top: 1px solid rgba(46,48,55,0.8); }
-  .hist-line:first-of-type { border-top: none; }
-  .timer-bar {
-    position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
-    background: rgba(18, 18, 20, 0.96); backdrop-filter: blur(10px);
-    border-top: 1px solid var(--border);
-    padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  }
-  .timer-display { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--accent); min-width: 72px; }
-  .timer-display.done { color: var(--done); }
-  .timer-btns { display: flex; gap: 6px; }
-  .t-btn {
-    border: 1px solid var(--border); background: var(--card2); color: var(--text);
-    padding: 8px 13px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
-  }
-  .t-btn.primary { background: var(--accent); color: #121214; border-color: var(--accent); }
-  .t-btn.off { color: #71717a; }
-  .fb-banner {
-    background: linear-gradient(180deg, rgba(249,115,22,0.12), rgba(249,115,22,0.03));
-    border: 1px solid rgba(249,115,22,0.35); border-left: 4px solid var(--accent);
-    border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
-  }
-  .fb-label { font-size: 11px; letter-spacing: .4px; color: var(--accent); font-weight: 800; margin-bottom: 4px; }
-  .fb-text { font-size: 13.5px; color: #e4e4e7; white-space: pre-wrap; }
-  .sync-note { font-size: 11px; color: var(--muted); text-align: right; margin: -4px 2px 10px; cursor: pointer; }
-  .sync-note.off { color: #fbbf24; }
-  .sync-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-    padding: 13px; margin: 16px 0 6px;
-  }
-  .sync-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 800; margin-bottom: 9px; }
-  .sync-card-head .st { font-size: 11px; font-weight: 700; color: var(--muted); text-align: right; }
-  .sync-code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 12px; line-height: 1.45; color: #e4e4e7; background: #121214;
-    border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px;
-    word-break: break-all; -webkit-user-select: all; user-select: all;
-  }
-  .sync-card-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
-  .sync-help { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.45; }
-  .fld-note { font-size: 11px; color: var(--muted); margin-top: 7px; line-height: 1.45; }
-  .ex-head-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-  .ex-head-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-  .ex-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .vol {
-    font-size: 11px; font-weight: 800; color: #d4d4d8; background: #121214;
-    border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px;
-    max-width: 100%; overflow-wrap: anywhere;
-  }
-  .vol-diff { margin-left: 2px; }
-  .vol-diff.up { color: var(--done); }
-  .vol-diff.down { color: var(--danger); }
-  .vol-diff.same { color: var(--muted); }
-  .done-badge {
-    font-size: 10px; font-weight: 800; color: var(--done); background: rgba(34,197,94,0.13);
-    border: 1px solid rgba(34,197,94,0.45); border-radius: 5px; padding: 1px 5px; white-space: nowrap;
-  }
-  .qs-row { display: flex; gap: 5px; }
-  .qs-btn {
-    flex: 1; min-width: 0; min-height: 38px; border: 1px solid var(--border); border-radius: 9px;
-    background: #121214; color: #d4d4d8; font-size: 12px; font-weight: 800; cursor: pointer;
-    white-space: nowrap; touch-action: manipulation;
-  }
-  .qs-btn:active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-  .wt-row {
-    display: flex; align-items: center; gap: 8px; margin-top: 12px;
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
-  }
-  .wt-row label { font-size: 13px; font-weight: 800; color: var(--muted); white-space: nowrap; }
-  .wt-inp {
-    flex: 1; min-width: 0; background: #121214; border: 1px solid var(--border); border-radius: 9px;
-    color: var(--text); font-size: 16px; font-weight: 800; padding: 9px 11px; outline: none;
-    font-variant-numeric: tabular-nums;
-  }
-  .wt-inp:focus { border-color: var(--accent); }
-  .wt-inp::placeholder { color: #55565e; font-weight: 500; font-size: 14px; }
-  .wt-unit { font-size: 13px; font-weight: 800; color: var(--muted); }
-  .move-box { display: flex; gap: 5px; }
-  .move-btn {
-    width: 40px; height: 38px; border-radius: 9px; border: 1px solid var(--border);
-    background: #121214; color: #e4e4e7; font-size: 13px; font-weight: 800; line-height: 1;
-    cursor: pointer; display: flex; align-items: center; justify-content: center;
-    touch-action: manipulation;
-  }
-  .move-btn:active:not(:disabled) { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-  .move-btn:disabled { opacity: 0.26; }
-  .ex-tag { font-size: 10px; font-weight: 800; color: var(--accent); border: 1px solid rgba(249,115,22,0.45); border-radius: 5px; padding: 1px 5px; letter-spacing: .2px; }
-  .edit-btn {
-    border: 1px solid var(--border); background: #121214; color: var(--muted);
-    padding: 7px 9px; min-height: 32px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;
-  }
-  .edit-btn:active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-  .add-ex-btn {
-    width: 100%; min-height: 50px; margin: 2px 0 14px;
-    border: 1px dashed rgba(249,115,22,0.55); background: var(--accent-soft); color: var(--accent);
-    border-radius: 14px; font-size: 15px; font-weight: 800; cursor: pointer;
-  }
-  .add-ex-btn:active { background: rgba(249,115,22,0.24); border-style: solid; }
-  .ex-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 9px; }
-  .fold-btn {
-    border: 1px solid var(--border); background: #121214; color: var(--muted);
-    padding: 7px 11px; min-height: 32px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;
-  }
-  .fold-btn:active { color: var(--accent); border-color: var(--accent); }
-  .del-ex-btn {
-    border: 1px solid rgba(239,68,68,0.36); background: rgba(239,68,68,0.09); color: #fca5a5;
-    padding: 7px 12px; min-height: 34px; border-radius: 8px; font-size: 11.5px; font-weight: 800; cursor: pointer;
-  }
-  .del-ex-btn:active { background: rgba(239,68,68,0.22); border-color: var(--danger); color: #fecaca; }
-  .hidden-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    margin: 2px 0 10px; padding: 9px 12px; border: 1px dashed var(--border); border-radius: 12px;
-    font-size: 12px; font-weight: 700; color: var(--muted);
-  }
-  .hidden-restore {
-    border: 1px solid var(--border); background: var(--card2); color: var(--text);
-    padding: 6px 11px; min-height: 30px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer;
-  }
-  .hidden-restore:active { border-color: var(--accent); color: var(--accent); }
-  .hidden-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 9px 0; border-bottom: 1px solid var(--border);
-  }
-  .hidden-row:last-child { border-bottom: none; }
-  .hidden-name { font-size: 13.5px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .toast-undo {
-    border: none; background: #121214; color: var(--accent); font-size: 12px; font-weight: 900;
-    border-radius: 999px; padding: 4px 10px; margin-left: 8px; cursor: pointer;
-  }
-  .sheet-wrap {
-    position: fixed; inset: 0; z-index: 60; display: none;
-    background: rgba(0,0,0,0.62); align-items: flex-end; justify-content: center;
-  }
-  .sheet-wrap.open { display: flex; }
-  .sheet {
-    width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
-    background: var(--card); border: 1px solid var(--border); border-top: 3px solid var(--accent);
-    border-radius: 18px 18px 0 0; padding: 16px 16px 22px;
-    box-shadow: 0 -14px 40px rgba(0,0,0,0.5);
-  }
-  .sheet-title { font-size: 17px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 3px; }
-  .sheet-sub { font-size: 12px; color: var(--muted); margin-bottom: 15px; line-height: 1.4; }
-  .fld { margin-bottom: 13px; }
-  .fld-label { display: block; font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 6px; letter-spacing: .2px; }
-  .fld-inp {
-    width: 100%; min-height: 46px; background: #121214; border: 1px solid var(--border);
-    border-radius: 10px; color: var(--text); font-size: 16px; font-weight: 700; padding: 10px 12px; outline: none;
-  }
-  .fld-inp:focus { border-color: var(--accent); }
-  .fld-inp::placeholder { color: #55565e; font-weight: 500; font-size: 14px; }
-  .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
-  .chip {
-    border: 1px solid var(--border); background: #121214; color: var(--muted);
-    border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
-  }
-  .chip:active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  .stepper { display: flex; align-items: center; gap: 10px; }
-  .step-btn {
-    width: 48px; height: 46px; border-radius: 10px; border: 1px solid var(--border);
-    background: #121214; color: var(--text); font-size: 20px; font-weight: 800; cursor: pointer;
-  }
-  .step-btn:active { border-color: var(--accent); color: var(--accent); }
-  .step-val { flex: 1; text-align: center; font-size: 18px; font-weight: 800; }
-  .sheet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
-  .btn-ghost { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
-  .btn-reset {
-    width: 100%; margin-top: 9px; background: transparent; border: 1px solid var(--border);
-    color: var(--muted); border-radius: 12px; padding: 11px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
-  }
-  .btn-reset:active { color: var(--accent); border-color: var(--accent); }
-  .btn-reset.danger { color: #fca5a5; border-color: rgba(239,68,68,0.34); background: rgba(239,68,68,0.08); }
-  .btn-reset.danger:active { color: #fecaca; border-color: var(--danger); background: rgba(239,68,68,0.2); }
-  /* 🎙️ 한 줄/음성 입력 */
-  .qi-card {
-    background: linear-gradient(180deg, rgba(249,115,22,0.10), rgba(249,115,22,0.02));
-    border: 1px solid rgba(249,115,22,0.42); border-radius: 14px;
-    padding: 11px 12px 12px; margin-bottom: 12px;
-  }
-  .qi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-  .qi-title { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; }
-  .qi-ver { font-size: 10px; font-weight: 700; color: var(--accent); border: 1px solid rgba(249,115,22,0.45); border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
-  .qi-row { display: flex; gap: 7px; align-items: stretch; }
-  .qi-input {
-    flex: 1; min-width: 0; min-height: 78px; max-height: 140px;
-    background: #121214; border: 1px solid var(--border); border-radius: 10px;
-    color: var(--text); font-family: inherit; font-size: 15px; line-height: 1.42;
-    padding: 9px 11px; outline: none; resize: none;
-  }
-  .qi-input:focus { border-color: var(--accent); }
-  .qi-input::placeholder { color: #55565e; font-size: 12.5px; }
-  .qi-mic {
-    width: 54px; flex-shrink: 0; border-radius: 10px; border: 1px solid rgba(249,115,22,0.5);
-    background: var(--accent-soft); color: var(--text); font-size: 22px; line-height: 1; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; touch-action: manipulation;
-    padding: 0;
-  }
-  .qi-mic:active { border-color: var(--accent); background: var(--accent-soft); }
-  .qi-mic.on { background: var(--danger); border-color: var(--danger); animation: qipulse 1.15s ease-in-out infinite; }
-  @keyframes qipulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
-  .qi-actions { display: flex; gap: 7px; margin-top: 8px; }
-  .qi-fill { flex: 1; min-height: 44px; border: none; border-radius: 10px; background: var(--accent); color: #121214; font-size: 14px; font-weight: 800; cursor: pointer; }
-  .qi-clear { width: 64px; border: 1px solid var(--border); background: var(--card2); color: var(--muted); border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
-  .qi-status { font-size: 11.5px; color: var(--muted); margin-top: 7px; line-height: 1.4; }
-  .qi-status:empty { display: none; }
-  .qi-pv { margin-top: 10px; display: none; }
-  .qi-pv.open { display: block; }
-  .qi-item { background: #141417; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; }
-  .qi-item-top { display: flex; align-items: center; gap: 6px; }
-  .qi-item-name { font-size: 14px; font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .qi-tag { font-size: 10px; font-weight: 800; border-radius: 5px; padding: 1px 5px; white-space: nowrap; flex-shrink: 0; }
-  .qi-tag.new { color: var(--done); border: 1px solid rgba(34,197,94,0.45); }
-  .qi-tag.old { color: var(--accent); border: 1px solid rgba(249,115,22,0.45); }
-  .qi-x { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; flex-shrink: 0; }
-  .qi-sets { font-size: 12.5px; color: #e4e4e7; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .qi-sets b { color: var(--accent); font-weight: 700; }
-  .qi-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
-  .qi-raw { font-size: 11px; color: #71717a; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .qi-edit { border: 1px solid var(--border); background: #121214; color: var(--muted); border-radius: 7px; font-size: 11px; font-weight: 800; padding: 4px 9px; cursor: pointer; flex-shrink: 0; }
-  .qi-edit:active { color: var(--accent); border-color: var(--accent); }
-  .qi-mode { display: flex; gap: 5px; margin-top: 9px; }
-  .qi-mode-btn { flex: 1; min-height: 38px; border: 1px solid var(--border); background: #121214; color: var(--muted); border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
-  .qi-mode-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-  .qi-foot { display: flex; gap: 7px; margin-top: 8px; }
-  .qi-apply { flex: 1; min-height: 48px; border: none; border-radius: 10px; background: var(--accent); color: #121214; font-size: 15px; font-weight: 800; cursor: pointer; }
-  .qi-cancel { width: 72px; border: 1px solid var(--border); background: var(--card2); color: var(--muted); border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
-  .qi-hint { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: center; }
-  .qi-undo {
-    display: none; align-items: center; gap: 8px; justify-content: space-between;
-    margin-top: 9px; background: rgba(34,197,94,0.10); border: 1px solid rgba(34,197,94,0.38);
-    border-radius: 9px; padding: 7px 10px; font-size: 12px; color: #d1fae5; line-height: 1.35;
-  }
-  .qi-undo.show { display: flex; }
-  .qi-undo button {
-    border: 1px solid rgba(34,197,94,0.5); background: transparent; color: var(--done);
-    border-radius: 7px; font-size: 11.5px; font-weight: 800; padding: 6px 10px; cursor: pointer; flex-shrink: 0;
-  }
-  .toast {
-    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
-    background: var(--accent); color: #121214; padding: 8px 16px; border-radius: 999px;
-    font-size: 13px; font-weight: 800; z-index: 50; display: none;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.45);
-  }
-</style>
+<title>J.A.R.V.I.S. · 운동 기록</title>
+<link rel="stylesheet" href="./app.css?v=20261215a">
 </head>
 <body>
-<header>
-  <div class="top-row">
-    <div class="title">🏋️ 운동 기록</div>
-    <div class="top-right">
+<div class="bgfx" aria-hidden="true"></div>
+
+<!-- 전역 SVG defs: 다이얼·홀로그램 그라디언트 -->
+<svg width="0" height="0" style="position:absolute;left:-9999px" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="dialGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a6fbff" />
+      <stop offset="0.55" stop-color="#00e5ff" />
+      <stop offset="1" stop-color="#0090b4" />
+    </linearGradient>
+    <linearGradient id="dialGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe9a8" />
+      <stop offset="0.6" stop-color="#fbbf24" />
+      <stop offset="1" stop-color="#b57e05" />
+    </linearGradient>
+    <radialGradient id="muscleGrad" cx="50%" cy="45%" r="65%">
+      <stop offset="0" stop-color="#ffe9a8" stop-opacity="0.95" />
+      <stop offset="0.55" stop-color="#fbbf24" stop-opacity="0.72" />
+      <stop offset="1" stop-color="#ff9f1a" stop-opacity="0.42" />
+    </radialGradient>
+  </defs>
+</svg>
+
+<header class="hud">
+  <div class="hud-top">
+    <div class="brand">
+      <span class="brand-mark">◈</span>
+      <span class="brand-name">J.A.R.V.I.S.</span>
+      <span class="brand-sub">운동 기록</span>
+    </div>
+    <div class="hud-actions">
       <span class="date-badge" id="todayLabel"></span>
-      <button class="mode-btn" id="modeBtn" onclick="toggleView()">히스토리</button>
+      <button class="icon-btn" id="voiceBtn" onclick="openVoiceSheet()" aria-label="음성·한 줄 입력" title="음성 · 한 줄">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="3" width="6" height="10" rx="3" />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" />
+        </svg>
+      </button>
+      <button class="icon-btn" id="modeBtn" onclick="toggleView()" aria-label="히스토리" title="히스토리">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M4 6.5h16M4 12h16M4 17.5h10" />
+        </svg>
+      </button>
+      <button class="icon-btn" onclick="finishSession()" aria-label="오늘 기록 저장" title="저장">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 3.5h10.5L20.5 8.5V20.5H5z" />
+          <path d="M8.5 3.5v5h7v-5M8.5 20.5v-6h7v6" />
+        </svg>
+      </button>
+      <button class="icon-btn" onclick="openToolsSheet()" aria-label="더보기" title="더보기">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" />
+        </svg>
+      </button>
     </div>
   </div>
-  <div class="tabs" id="tabs"></div>
+  <nav class="days" id="tabs" aria-label="운동 일자 선택"></nav>
+  <div class="sysline">
+    <span class="stat" id="doneCount">0 / 0 SET</span>
+    <span class="sync-note" id="syncNote" onclick="openToolsSheet()"></span>
+  </div>
 </header>
 
-<div class="container" id="recordView">
-  <div class="fb-banner" id="fbBanner" style="display:none;">
-    <div class="fb-label" id="fbLabel">코치 메모</div>
+<main id="recordView">
+  <div class="fb-banner" id="fbBanner" style="display:none;" onclick="this.classList.toggle('open')">
+    <div class="fb-label" id="fbLabel">COACH MEMO</div>
     <div class="fb-text" id="fbText"></div>
   </div>
-  <div class="day-banner">
-    <div>
-      <div style="font-weight:700;font-size:15px;" id="dayTitle"></div>
-      <div class="sub" id="daySub"></div>
-    </div>
-    <div style="font-size:12px;color:var(--muted);text-align:right;" id="doneCount"></div>
-  </div>
-  <div class="sync-note" id="syncNote" onclick="openSyncSheet()" title="눌러서 동기화 코드 보기"></div>
 
-  <div class="qi-card" id="qiCard">
-    <div class="qi-head">
-      <div class="qi-title">🎙️ 한 줄/음성 입력</div>
-      <span class="qi-ver" id="qiVer">로컬 파서 v8</span>
-    </div>
-    <div class="qi-row">
-      <textarea class="qi-input" id="qiInput" rows="2" enterkeyhint="enter"
-        placeholder="예) 벤치 80 10회 4셋, 인클라인 덤벨 24 12 3셋, 딥스 15개 3셋"
-        aria-label="운동 한 줄 입력"></textarea>
-      <button class="qi-mic" id="qiMic" type="button" onclick="quickMic()" aria-label="음성으로 입력" title="음성으로 입력">🎙️</button>
-    </div>
-    <div class="qi-actions">
-      <button class="qi-fill" type="button" onclick="quickPreview()">자동 채우기</button>
-      <button class="qi-clear" type="button" onclick="quickClear()">지우기</button>
-    </div>
-    <div class="qi-status" id="qiStatus"></div>
-    <div class="qi-pv" id="qiPreview"></div>
-    <div class="qi-undo" id="qiUndo">
-      <span id="qiUndoMsg"></span>
-      <button type="button" onclick="quickUndo()">되돌리기</button>
+  <div class="exstep-wrap">
+    <div class="exstep" id="stepper" aria-label="종목 이동"></div>
+    <div class="nav-arrows">
+      <button class="nav-btn" id="prevExBtn" onclick="stepExercise(-1)" aria-label="이전 종목">←</button>
+      <button class="nav-btn" id="nextExBtn" onclick="stepExercise(1)" aria-label="다음 종목">→</button>
     </div>
   </div>
 
   <div id="exList"></div>
+
   <button class="add-ex-btn" onclick="openAddSheet()">＋ 운동 종목 추가</button>
+
   <div class="wt-row">
     <label for="wtInp">오늘 체중</label>
     <input class="wt-inp" id="wtInp" type="text" inputmode="decimal" placeholder="예: 80.8" autocomplete="off"
       oninput="onWeightInput(this.value)">
-    <span class="wt-unit">kg</span>
+    <span class="wt-unit">KG</span>
   </div>
-  <div class="actions">
-    <button class="btn btn-save" onclick="finishSession()">오늘 기록 저장</button>
-    <button class="btn btn-copy" onclick="copyReport()">요니에게 보낼 텍스트 복사</button>
-  </div>
-</div>
+</main>
 
-<div class="container" id="historyView" style="display:none;">
+<main id="historyView" style="display:none;">
   <div class="filter-row" id="histFilters"></div>
   <div id="histList"></div>
   <div class="sync-card" id="syncCard">
     <div class="sync-card-head">
-      <span>☁️ 기기 간 동기화</span>
+      <span>☁ 기기 간 동기화</span>
       <span class="st" id="syncCardState">—</span>
     </div>
     <div class="sync-code" id="syncCodeText">—</div>
@@ -477,18 +119,44 @@
     </div>
     <div class="sync-help">폰과 PC가 같은 코드를 쓰면 기록이 저장될 때마다 자동으로 맞춰져요.</div>
   </div>
-</div>
+</main>
 
-<div class="timer-bar">
-  <div style="display:flex;align-items:center;gap:10px;">
-    <span style="font-size:12px;color:var(--muted);font-weight:600;">휴식</span>
-    <span class="timer-display" id="timerDisplay">01:30</span>
-  </div>
-  <div class="timer-btns">
-    <button class="t-btn primary" onclick="startTimer(90)">90초</button>
-    <button class="t-btn" onclick="startTimer(60)">60초</button>
-    <button class="t-btn" onclick="stopTimer()">정지</button>
-    <button class="t-btn" id="sndBtn" onclick="toggleSound()" aria-label="알림 소리·진동" title="알림 소리·진동">🔔</button>
+<!-- 하단 HUD 독: 아크 리액터 휴식 타이머 + SET CTA -->
+<div class="dock" id="dock">
+  <button class="arc" id="arcBtn" onclick="toggleTimer()" aria-label="휴식 타이머 시작·일시정지" title="휴식 타이머">
+    <svg id="arcRing" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(0,229,255,0.14)" stroke-width="0.8" />
+      <circle class="spin" cx="50" cy="50" r="44" />
+      <g>
+                <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(0 50 50)" style="--i:0" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(30 50 50)" style="--i:1" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(60 50 50)" style="--i:2" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(90 50 50)" style="--i:3" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(120 50 50)" style="--i:4" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(150 50 50)" style="--i:5" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(180 50 50)" style="--i:6" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(210 50 50)" style="--i:7" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(240 50 50)" style="--i:8" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(270 50 50)" style="--i:9" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(300 50 50)" style="--i:10" />
+        <rect class="seg" x="46.4" y="5.4" width="7.2" height="13" rx="1.8" transform="rotate(330 50 50)" style="--i:11" />
+      </g>
+      <circle cx="50" cy="50" r="22" fill="rgba(3,14,20,0.85)" stroke="rgba(0,229,255,0.3)" stroke-width="0.9" />
+      <circle cx="50" cy="50" r="18.5" fill="none" stroke="rgba(0,229,255,0.12)" stroke-width="0.7" />
+    </svg>
+    <span class="arc-time" id="arcTime">01:30</span>
+  </button>
+  <div class="dock-main">
+    <button class="cta" id="ctaBtn" onclick="completeSet()">
+      <span>SET 완료</span><small>· 휴식 시작</small>
+    </button>
+    <div class="dock-mini">
+      <button class="mini-btn" onclick="startTimer(90)">90초</button>
+      <button class="mini-btn" onclick="startTimer(60)">60초</button>
+      <button class="mini-btn" onclick="stopTimer()">정지</button>
+      <button class="mini-btn" id="sndBtn" onclick="toggleSound()" aria-label="알림 소리·진동">🔔</button>
+      <button class="mini-btn" onclick="copyReport()" aria-label="요니에게 보낼 텍스트 복사">복사</button>
+    </div>
   </div>
 </div>
 
@@ -500,6 +168,937 @@
 
 <script src="./quick-parse.js?v=20261202b"></script>
 <script>
+
+/* ==== HUD layer (아래 본문보다 먼저 정의) ==== */
+/* ============================================================
+   J.A.R.V.I.S. Hologram HUD layer
+   — 상태 · 근육 매핑 · 홀로그램 SVG · 다이얼 · 스테퍼 · 아크 리액터
+   ============================================================ */
+
+const MUSCLE = {
+  chest:      { ko: "가슴",    en: "PECTORALIS",  view: "front" },
+  shoulders:  { ko: "어깨",    en: "DELTOID",     view: "front" },
+  biceps:     { ko: "이두",    en: "BICEPS",      view: "front" },
+  triceps:    { ko: "삼두",    en: "TRICEPS",     view: "back"  },
+  back:       { ko: "등",      en: "LATISSIMUS",  view: "back"  },
+  quads:      { ko: "대퇴사두", en: "QUADRICEPS", view: "front" },
+  hamstrings: { ko: "햄스트링", en: "HAMSTRINGS", view: "back"  },
+  glutes:     { ko: "둔근",    en: "GLUTEUS",     view: "back"  },
+  calves:     { ko: "종아리",  en: "CALVES",      view: "back"  },
+  core:       { ko: "코어",    en: "CORE",        view: "front" }
+};
+
+// 종목 이름 → 대상 근육 (구체적인 규칙이 먼저)
+const MUSCLE_RULES = [
+  [/페이스\s*풀|리어\s*델트|후면\s*삼각/, "shoulders"],
+  [/체스트|벤치|푸시업|크로스오버|펙\s*덱|플라이/, "chest"],
+  [/푸시다운|딥스|트라이|익스텐션|킥백/, "triceps"],
+  [/레그\s*컬|루마니안|데드리프트|햄|굿\s*모닝/, "hamstrings"],
+  [/카프|종아리/i, "calves"],
+  [/레그\s*레이즈|행잉|크런치|플랭크|싯업|코어|ab\b/i, "core"],
+  [/힙|둔근|쓰러스트|브리지/, "glutes"],
+  [/스쿼트|레그\s*프레스|런지|레그\s*익스텐션/, "quads"],
+  [/랫\s*풀|풀다운|풀업|로우/, "back"],
+  [/숄더|레터럴|레터랄/, "shoulders"],
+  [/컬/, "biceps"]
+];
+
+let ACTIVE_EX = {};          // day -> 지금 보고 있는 종목 id
+let TIMER_TOTAL = 90;
+let TIMER_RUNNING = false;
+let TIMER_DONE = false;
+let timerInt = null;
+let remSec = 90;
+
+function muscleKeyFor(ex) {
+  const n = String((ex && ex.name) || "");
+  for (let i = 0; i < MUSCLE_RULES.length; i++) {
+    if (MUSCLE_RULES[i][0].test(n)) return MUSCLE_RULES[i][1];
+  }
+  const byDay = { day1: "chest", day2: "quads", day3: "back", day4: "glutes" };
+  return byDay[currentDay] || "core";
+}
+
+function shortNameFor(ex) {
+  const n = String((ex && ex.name) || "").trim();
+  const map = [
+    [/체스트/, "체스트"], [/숄더/, "숄더"], [/푸시다운/, "푸시다운"], [/레터럴|레터랄/, "사이드"],
+    [/랫\s*풀/, "랫풀"], [/시티드\s*로우/, "로우"], [/페이스\s*풀/, "페이스"],
+    [/원암\s*케이블\s*로우/, "원암"], [/케이블\s*컬/, "컬"], [/카프/, "카프"],
+    [/레그\s*컬/, "레그컬"], [/스쿼트/, "스쿼트"], [/레그\s*프레스/, "레그프레스"],
+    [/루마니안|데드리프트/, "RDL"], [/힙\s*쓰러스트/, "힙"], [/런지/, "런지"],
+    [/레그\s*레이즈|행잉/, "레그레이즈"], [/플랭크/, "플랭크"]
+  ];
+  for (let i = 0; i < map.length; i++) { if (map[i][0].test(n)) return map[i][1]; }
+  const first = n.split(/\s+/)[0].replace(/머신|케이블/g, "").trim();
+  return (first || n).slice(0, 6);
+}
+
+/* ---------- 지금 보고 있는 종목 ---------- */
+function activeExId() {
+  const list = dayExercises(currentDay);
+  if (!list.length) return null;
+  const picked = ACTIVE_EX[currentDay];
+  if (picked && list.some(function (e) { return e.id === picked; })) return picked;
+  // 아직 안 끝난 첫 종목으로
+  for (let i = 0; i < list.length; i++) {
+    const ex = list[i];
+    const cnt = getCount(currentDay, ex);
+    const d = state.draft[currentDay] && state.draft[currentDay][ex.id];
+    const done = d && Array.isArray(d.done) ? d.done.slice(0, cnt).filter(Boolean).length : 0;
+    if (done < cnt) { ACTIVE_EX[currentDay] = ex.id; return ex.id; }
+  }
+  ACTIVE_EX[currentDay] = list[0].id;
+  return list[0].id;
+}
+
+function activeExercise() {
+  const id = activeExId();
+  if (!id) return null;
+  const list = dayExercises(currentDay);
+  for (let i = 0; i < list.length; i++) { if (list[i].id === id) return list[i]; }
+  return null;
+}
+
+function pickExercise(exId) {
+  ACTIVE_EX[currentDay] = exId;
+  render();
+  scrollToCard();
+}
+
+function stepExercise(dir) {
+  const list = dayExercises(currentDay);
+  const act = activeExercise();
+  const i = act ? list.findIndex(function (e) { return e.id === act.id; }) : 0;
+  const j = i + dir;
+  if (j < 0 || j >= list.length) return;
+  ACTIVE_EX[currentDay] = list[j].id;
+  render();
+  scrollToCard();
+}
+
+function scrollToCard() {
+  const card = document.querySelector("#exList .ex-card");
+  if (card && card.scrollIntoView) {
+    try { card.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) { card.scrollIntoView(); }
+  }
+}
+
+/* ---------- 세트 값 짧은 표기 ---------- */
+function shortVal(raw) {
+  const p = parseSet(raw);
+  if (!p) return String(raw == null ? "" : raw).trim().slice(0, 9);
+  if (p.unit === "맨몸") return "BW×" + p.reps;
+  const w = Math.round(p.weight * 10) / 10;
+  const u = p.unit === "핀" ? "핀" : (p.unit === "lb" ? "lb" : "");
+  return w + u + "×" + p.reps;
+}
+
+/* ---------- 홀로그램 인체 SVG ---------- */
+function bodySVG(key) {
+  const M = MUSCLE[key] || MUSCLE.chest;
+  const back = M.view === "back";
+  const mesh = [
+    '<path d="M51.5 39.5 C55.5 43.5 64.5 43.5 68.5 39.5"/>',
+    '<path d="M46.5 52 C54.5 56.5 65.5 56.5 73.5 52"/>',
+    '<path d="M47.5 60 C55 64.5 65 64.5 72.5 60"/>',
+    '<path d="M52.5 69.5 H67.5 M52.5 76.5 H67.5 M52.5 83.5 H67.5 M52.5 90.5 H67.5"/>',
+    '<path d="M49 121 C54 125 66 125 71 121"/>',
+    '<path d="M49.6 158 h3 M67.4 158 h3"/>'
+  ].join("");
+
+  const shapes = {
+    chest: '<path d="M57.6 50 C52 46.4 45.6 48 44.6 54.6 C43.7 60.6 49.6 64.7 56.1 63.3 C57.9 59.6 58.1 54 57.6 50 Z"/>' +
+           '<path d="M62.4 50 C68 46.4 74.4 48 75.4 54.6 C76.3 60.6 70.4 64.7 63.9 63.3 C62.1 59.6 61.9 54 62.4 50 Z"/>',
+    shoulders: '<ellipse cx="45" cy="47.6" rx="5.3" ry="4.9" transform="rotate(-16 45 47.6)"/>' +
+               '<ellipse cx="75" cy="47.6" rx="5.3" ry="4.9" transform="rotate(16 75 47.6)"/>' +
+               (back ? '<path d="M54 44 C57.5 49 62.5 49 66 44 L64 52 C61 55 59 55 56 52 Z"/>' : ''),
+    biceps: '<ellipse cx="40.6" cy="63.5" rx="3.6" ry="12.4" transform="rotate(13 40.6 63.5)"/>' +
+            '<ellipse cx="79.4" cy="63.5" rx="3.6" ry="12.4" transform="rotate(-13 79.4 63.5)"/>',
+    triceps: '<ellipse cx="43.4" cy="64" rx="3.4" ry="12" transform="rotate(13 43.4 64)"/>' +
+             '<ellipse cx="76.6" cy="64" rx="3.4" ry="12" transform="rotate(-13 76.6 64)"/>',
+    back: '<path d="M46 44.5 C52.5 49.4 67.5 49.4 74 44.5 L71.6 72 C68 84 52 84 48.4 72 Z"/>' +
+          '<path d="M53.5 36.5 C57 45 63 45 66.5 36.5 L64 43 C61 46 59 46 56 43 Z"/>',
+    quads: '<ellipse cx="53" cy="140" rx="6.2" ry="20" transform="rotate(-2 53 140)"/>' +
+           '<ellipse cx="67" cy="140" rx="6.2" ry="20" transform="rotate(2 67 140)"/>',
+    hamstrings: '<ellipse cx="53.4" cy="141" rx="6.6" ry="20.5" transform="rotate(-2 53.4 141)"/>' +
+                '<ellipse cx="66.6" cy="141" rx="6.6" ry="20.5" transform="rotate(2 66.6 141)"/>',
+    glutes: '<ellipse cx="54.4" cy="117.5" rx="7" ry="6.4"/>' +
+            '<ellipse cx="65.6" cy="117.5" rx="7" ry="6.4"/>',
+    calves: '<ellipse cx="50" cy="176" rx="5.1" ry="10.8"/>' +
+            '<ellipse cx="70" cy="176" rx="5.1" ry="10.8"/>',
+    core: '<rect x="52.4" y="67.5" width="15.2" height="30" rx="3.2"/>'
+  };
+
+  return '' +
+    '<svg viewBox="0 0 120 212" role="img" aria-label="' + esc(M.ko) + ' 홀로그램">' +
+      '<g fill="rgba(0,229,255,0.05)" stroke="rgba(0,229,255,0.40)" stroke-width="0.9" stroke-linejoin="round">' +
+        '<ellipse cx="60" cy="17" rx="8.4" ry="9.4"/>' +
+        '<path d="M55.2 25.4h9.6v7.4h-9.6z"/>' +
+        '<path d="M44 43 C40 50 42 58 45 64 C47.5 70 48.5 76 49 84 C49.2 92 47.5 100 46.5 108 C45.8 112.5 45 114.5 45 117 L75 117 C75 114.5 74.2 112.5 73.5 108 C72.5 100 70.8 92 71 84 C71.5 76 72.5 70 75 64 C78 58 80 50 76 43 Z"/>' +
+        '<path d="M45.5 45 C41 56 38.5 68 36.5 80 C35.4 88 34.4 96 33.4 104" fill="none" stroke-width="8.4" stroke-linecap="round"/>' +
+        '<path d="M74.5 45 C79 56 81.5 68 83.5 80 C84.6 88 85.6 96 86.6 104" fill="none" stroke-width="8.4" stroke-linecap="round"/>' +
+        '<path d="M52.6 116 C51 136 50.5 152 50 166 C49.6 180 49.2 192 49 202" fill="none" stroke-width="12" stroke-linecap="round"/>' +
+        '<path d="M67.4 116 C69 136 69.5 152 70 166 C70.4 180 70.8 192 71 202" fill="none" stroke-width="12" stroke-linecap="round"/>' +
+      '</g>' +
+      '<g fill="none" stroke="rgba(0,229,255,0.20)" stroke-width="0.5">' + mesh + '</g>' +
+      '<g class="muscle">' + (shapes[key] || shapes.chest) + '</g>' +
+    '</svg>' +
+    '<span class="sweep"></span>' +
+    '<span class="view-tag">' + (back ? "POSTERIOR" : "ANTERIOR") + '</span>';
+}
+
+/* ---------- 활성도 링 ---------- */
+function actRing(pct) {
+  const r = 15.4, C = 2 * Math.PI * r;
+  const off = C * (1 - Math.max(0, Math.min(100, pct)) / 100);
+  return '<div class="act-ring" aria-hidden="true">' +
+    '<svg viewBox="0 0 40 40">' +
+      '<circle cx="20" cy="20" r="' + r + '" fill="none" stroke="rgba(0,229,255,0.14)" stroke-width="3"/>' +
+      '<circle cx="20" cy="20" r="' + r + '" fill="none" stroke="url(#dialGrad)" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/>' +
+    '</svg>' +
+    '<span class="pct">' + pct + '%</span>' +
+  '</div>';
+}
+
+/* ---------- 다이얼 (원형 게이지) ---------- */
+function dialSVG(pct, gold) {
+  const r = 33, C = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, pct));
+  const off = C * (1 - p);
+  let ticks = "";
+  const N = 36;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * 360;
+    const big = i % 3 === 0;
+    const lit = (i / N) <= p;
+    ticks += '<line class="tk' + (big ? " big" : "") + (lit ? " lit" : "") + '" x1="50" y1="' +
+      (big ? 5.5 : 7) + '" x2="50" y2="' + (big ? 12.5 : 11) + '" transform="rotate(' + a + ' 50 50)"/>';
+  }
+  return '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+    '<circle class="bezel" cx="50" cy="50" r="47"/>' +
+    '<circle class="bezel" cx="50" cy="50" r="26.5" opacity="0.55"/>' +
+    ticks +
+    '<circle class="arc' + (gold ? " arc-gold" : "") + '" cx="50" cy="50" r="' + r + '" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '" transform="rotate(-90 50 50)"/>' +
+  '</svg>';
+}
+
+/* ---------- 요일 전환 (헤더) ---------- */
+function dayShortLabel(k) {
+  const lbl = String((PROGRAM[k] && PROGRAM[k].label) || k);
+  return lbl.replace(/^Day\s*\d+\s*/, "").replace("하체·코어", "코어") || lbl;
+}
+
+function renderTabs() {
+  const tabs = document.getElementById("tabs");
+  if (!tabs) return;
+  tabs.innerHTML = "";
+  Object.keys(PROGRAM).forEach(function (k, i) {
+    const b = document.createElement("button");
+    b.className = "day-btn" + (k === currentDay ? " active" : "");
+    b.setAttribute("aria-pressed", k === currentDay ? "true" : "false");
+    b.innerHTML = '<span class="d-num">DAY ' + (i + 1) + '</span>' + esc(dayShortLabel(k));
+    b.onclick = function () {
+      if (k === currentDay) return;
+      currentDay = k;
+      saveState();
+      quickClear();
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    tabs.appendChild(b);
+  });
+}
+
+/* ---------- 종목 스테퍼 ---------- */
+function renderStepper(exList) {
+  const wrap = document.getElementById("stepper");
+  if (!wrap) return;
+  const act = activeExercise();
+  wrap.innerHTML = exList.map(function (ex, i) {
+    const cnt = getCount(currentDay, ex);
+    const d = getDraft(currentDay, ex.id, cnt, ex.rir);
+    const done = d.done.slice(0, cnt).filter(Boolean).length;
+    const n = Math.min(cnt, 6);
+    let dots = "";
+    for (let k = 0; k < n; k++) dots += '<i class="' + (k < done ? "on" : "") + '"></i>';
+    const cls = "step-pill" + (act && act.id === ex.id ? " active" : "") + (done >= cnt && cnt > 0 ? " done" : "");
+    return '<button class="' + cls + '" onclick="pickExercise(\'' + ex.id + '\')" aria-label="' + esc(ex.name) + '">' +
+      '<span class="p-num">' + String(i + 1).padStart(2, "0") + '</span>' +
+      '<span class="p-name">' + esc(shortNameFor(ex)) + '</span>' +
+      '<span class="p-dots">' + dots + '</span>' +
+    '</button>';
+  }).join("");
+
+  const idx = act ? exList.findIndex(function (e) { return e.id === act.id; }) : 0;
+  const prev = document.getElementById("prevExBtn");
+  const next = document.getElementById("nextExBtn");
+  if (prev) prev.disabled = idx <= 0;
+  if (next) next.disabled = idx < 0 || idx >= exList.length - 1;
+
+  const ap = wrap.querySelector(".step-pill.active");
+  if (ap && ap.scrollIntoView) {
+    try { ap.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) { /* ignore */ }
+  }
+}
+
+/* ---------- 종목 카드 ---------- */
+function renderCard(exList) {
+  const list = document.getElementById("exList");
+  if (!list) return;
+
+  if (!exList.length) {
+    list.innerHTML = '<div class="empty-card">이 날은 종목이 모두 숨겨져 있어요.<br>아래 <b>운동 종목 추가</b>로 새 종목을 넣거나, ··· 메뉴에서 되살릴 수 있어요.</div>';
+    appendHiddenBar(list);
+    return;
+  }
+
+  const ex = activeExercise() || exList[0];
+  const idx = exList.findIndex(function (e) { return e.id === ex.id; });
+  const cnt = getCount(currentDay, ex);
+  const d = getDraft(currentDay, ex.id, cnt, ex.rir);
+  const prev = PREV_CACHE[ex.id] || null;
+  const aIdx = activeIdxFor(ex.id, d, cnt);
+  const mk = muscleKeyFor(ex);
+  const M = MUSCLE[mk];
+  const doneCnt = d.done.slice(0, cnt).filter(Boolean).length;
+  const pct = cnt ? Math.round((doneCnt / cnt) * 100) : 0;
+  const allDone = cnt > 0 && doneCnt === cnt;
+
+  // 다이얼 값: 이번 세트에 적은 값 → 없으면 직전 기록
+  const cur = parseSet(d.sets[aIdx]);
+  const pv = prev && prev.sets[aIdx] ? parseSet(prev.sets[aIdx]) : null;
+  const ref = cur || pv;
+  const isPin = ref && ref.unit === "핀";
+  const wVal = ref ? (ref.unit === "맨몸" ? 0 : ref.weight) : "";
+  const rVal = ref && ref.reps ? ref.reps : "";
+  const wPct = isFinite(Number(wVal)) && wVal !== "" ? Math.min(1, Number(wVal) / (isPin ? 20 : 150)) : 0;
+  const rPct = isFinite(Number(rVal)) && rVal !== "" ? Math.min(1, Number(rVal) / 30) : 0;
+
+  // 볼륨
+  const volToday = volumeOf(d.sets.slice(0, cnt));
+  const volPrev = prev ? volumeOf(prev.sets) : { v: 0, n: 0 };
+  let volHtml = "";
+  if (volToday.v > 0) {
+    let diffHtml = "";
+    if (volPrev.v > 0) {
+      const dv = volToday.v - volPrev.v;
+      const cls = dv > 0 ? "up" : (dv < 0 ? "down" : "same");
+      const sign = dv > 0 ? "+" : (dv < 0 ? "−" : "±");
+      diffHtml = ' <b class="vol-diff ' + cls + '">' + sign + fmtNum(Math.abs(dv)) + '</b>';
+    }
+    volHtml = '<span class="vol">VOL ' + fmtNum(volToday.v) + 'kg' + diffHtml + '</span>';
+  }
+
+  // 이전 기록 칩
+  const prevChip = prev
+    ? '<button class="prev-btn" onclick="openPrevSheet(\'' + ex.id + '\')">이전 <b>' + esc(prev.date) + '</b> · ' + esc(shortVal(prev.sets.filter(function (s) { return String(s || "").trim(); })[0] || "")) + ' <span aria-hidden="true">›</span></button>'
+    : '<span class="prev-btn" style="opacity:.5;cursor:default">첫 세션</span>';
+
+  // 세트 필
+  let pills = '<div class="setpills">';
+  for (let i = 0; i < cnt; i++) {
+    const val = String(d.sets[i] == null ? "" : d.sets[i]).trim();
+    const isDone = !!d.done[i];
+    const isAutoVal = !isDone && isAuto(d, i);
+    const cls = "set-pill" + (isDone ? " done" : "") + (isAutoVal ? " auto" : "") + (i === aIdx ? " active" : "");
+    pills += '<button class="' + cls + '" data-idx="' + i + '" onclick="pickSet(\'' + ex.id + '\',' + i + ')" aria-label="' + (i + 1) + '세트">' +
+      '<span class="s-top">' + (isDone ? "✓" : "") + ' SET ' + (i + 1) + '</span>' +
+      '<span class="s-val' + (val ? "" : " empty") + '">' + (val ? esc(shortVal(val)) : "—") + '</span>' +
+    '</button>';
+  }
+  pills += '<button class="set-sub" onclick="changeSets(\'' + ex.id + '\',-1)" ' + (cnt <= 1 ? "disabled" : "") + ' aria-label="세트 줄이기">−</button>';
+  pills += '<button class="set-add" onclick="changeSets(\'' + ex.id + '\',1)" aria-label="세트 추가">＋</button>';
+  pills += '</div>';
+
+  // 세트 입력 줄 (지금 세트만 보이고, 다른 세트는 필로 이동)
+  let rows = "";
+  for (let i = 0; i < cnt; i++) {
+    const isDone = !!d.done[i];
+    const isAutoVal = !isDone && isAuto(d, i);
+    const prevSet = prev && prev.sets[i] && String(prev.sets[i]).trim() ? String(prev.sets[i]) : "";
+    const ph = prevSet ? "이전 " + prevSet : "예: 8핀x10";
+    rows += '<div class="set-row' + (isDone ? " done" : "") + (isAutoVal ? " auto" : "") + (i === aIdx ? " on" : "") + '" id="row_' + ex.id + '_' + i + '" data-idx="' + i + '">' +
+      '<span class="set-lbl">S' + (i + 1) + '</span>' +
+      (isAutoVal ? '<span class="auto-tag">자동</span>' : "") +
+      '<input class="set-inp" type="text" enterkeyhint="' + (i + 1 < cnt ? "next" : "done") + '" placeholder="' + esc(ph) + '" value="' + esc(d.sets[i] || "") + '"' +
+        ' oninput="updateSet(\'' + ex.id + '\',' + i + ',this.value)"' +
+        ' onfocus="onSetFocus(\'' + ex.id + '\',' + i + ',this)"' +
+        ' onkeydown="onSetKey(event,\'' + ex.id + '\',' + i + ')">' +
+      '<button class="check-btn" onclick="toggleDone(\'' + ex.id + '\',' + i + ',' + (ex.rest || 90) + ')" aria-label="' + (i + 1) + '세트 완료">' + (isDone ? "✓" : "") + '</button>' +
+    '</div>';
+  }
+
+  // RIR
+  const rirVals = ["0", "1", "2", "3", "4"];
+  const rirChips = rirVals.map(function (v) {
+    return '<button class="rir-chip' + (String(d.rir) === v ? " active" : "") + '" onclick="setRirChip(\'' + ex.id + '\',\'' + v + '\')" aria-label="RIR ' + v + '">' + v + '</button>';
+  }).join("");
+
+  const isCustom = isCustomId(ex.id);
+  const card = document.createElement("div");
+  card.className = "ex-card";
+  card.id = "card_" + ex.id;
+  card.innerHTML =
+    '<div class="hero">' +
+      '<div class="holo">' + bodySVG(mk) + '</div>' +
+      '<div class="hero-info">' +
+        '<div class="hero-top">' +
+          '<div>' +
+            '<div class="hud-label">MUSCLE GROUP</div>' +
+            '<div class="muscle-name">' + esc(M.ko) + ' <span style="color:#5f7f92;font-size:9px;letter-spacing:.14em">' + esc(M.en) + '</span></div>' +
+          '</div>' +
+          actRing(pct) +
+        '</div>' +
+        '<h1 class="ex-title">' + esc(ex.name) + '</h1>' +
+        '<div class="ex-sub">' +
+          '<span class="goal-chip">' + esc(ex.goal || "") + '</span>' +
+          (isCustom ? '<span class="ex-tag">커스텀</span>' : "") +
+          (allDone ? '<span class="done-badge">완료</span>' : "") +
+          volHtml +
+        '</div>' +
+        '<div class="ex-sub" style="margin-top:5px">' + prevChip + '</div>' +
+      '</div>' +
+    '</div>' +
+    pills +
+    '<div class="dials">' +
+      '<div class="dial-cell">' +
+        '<button class="dial-btn left" onclick="dialStep(\'w\',-1)" aria-label="중량 줄이기">−</button>' +
+        '<div class="dial">' + dialSVG(wPct, false) +
+          '<input class="dial-inp" id="dialW" type="text" inputmode="decimal" autocomplete="off" value="' + (wVal === "" ? "" : esc(String(wVal))) + '" placeholder="' + (pv && pv.unit !== "맨몸" ? esc(String(pv.weight)) : "0") + '"' +
+            ' oninput="dialLive(\'w\',this)" onchange="dialCommit(\'w\',this)" onkeydown="dialKey(event,this)" aria-label="중량">' +
+          '<span class="dial-unit">KG</span>' +
+        '</div>' +
+        '<button class="dial-btn right" onclick="dialStep(\'w\',1)" aria-label="중량 늘리기">+</button>' +
+        '<div class="dial-cap">' + (isPin ? "핀" : "중량") + ' 설정</div>' +
+      '</div>' +
+      '<div class="dial-cell gold">' +
+        '<button class="dial-btn left" onclick="dialStep(\'r\',-1)" aria-label="횟수 줄이기">−</button>' +
+        '<div class="dial">' + dialSVG(rPct, true) +
+          '<input class="dial-inp" id="dialR" type="text" inputmode="numeric" autocomplete="off" value="' + (rVal === "" ? "" : esc(String(rVal))) + '" placeholder="' + esc(String(pv && pv.reps ? pv.reps : goalRepsOf(ex.goal))) + '"' +
+            ' oninput="dialLive(\'r\',this)" onchange="dialCommit(\'r\',this)" onkeydown="dialKey(event,this)" aria-label="횟수">' +
+          '<span class="dial-unit">회</span>' +
+        '</div>' +
+        '<button class="dial-btn right" onclick="dialStep(\'r\',1)" aria-label="횟수 늘리기">+</button>' +
+        '<div class="dial-cap">반복 횟수</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="setbox">' + rows + '</div>' +
+    '<div class="meta-block">' +
+      '<div class="meta-line"><span class="hud-label" style="flex:0 0 auto">RIR</span><div class="rir-chips">' + rirChips + '</div></div>' +
+      '<div class="meta-line"><input class="memo-inp" type="text" placeholder="메모 (핀 위치, 느낌 등)" value="' + esc(d.memo || "") + '" oninput="updateMemo(\'' + ex.id + '\',this.value)" aria-label="메모"></div>' +
+    '</div>' +
+    '<div class="ex-tools">' +
+      '<button class="tool-btn mini" onclick="moveExercise(\'' + ex.id + '\',-1)" ' + (idx > 0 ? "" : "disabled") + ' aria-label="위로 이동">▲</button>' +
+      '<button class="tool-btn mini" onclick="moveExercise(\'' + ex.id + '\',1)" ' + (idx < exList.length - 1 ? "" : "disabled") + ' aria-label="아래로 이동">▼</button>' +
+      '<button class="tool-btn" onclick="openEditSheet(\'' + ex.id + '\')">변경</button>' +
+      '<button class="tool-btn danger" onclick="deleteExercise(\'' + ex.id + '\')">종목 삭제</button>' +
+    '</div>';
+
+  list.innerHTML = "";
+  list.appendChild(card);
+  appendHiddenBar(list);
+}
+
+function appendHiddenBar(list) {
+  const hid = hiddenBaseExercises(currentDay);
+  if (!hid.length) return;
+  const bar = document.createElement("div");
+  bar.className = "hidden-bar";
+  bar.innerHTML = '<span>숨긴 종목 ' + hid.length + '개</span><button class="hidden-restore" onclick="openHiddenSheet()">되살리기</button>';
+  list.appendChild(bar);
+}
+
+/* ---------- 세트 선택 · 다이얼 조작 ---------- */
+function pickSet(exId, idx) {
+  setActiveSet(exId, idx);
+}
+
+function setActiveSet(exId, idx) {
+  ACTIVE_SET[exId] = idx;
+  const card = document.getElementById("card_" + exId);
+  if (!card) return;
+  const rows = card.querySelectorAll(".set-row");
+  for (let i = 0; i < rows.length; i++) {
+    rows[i].classList.toggle("on", Number(rows[i].getAttribute("data-idx")) === idx);
+  }
+  const ps = card.querySelectorAll(".set-pill");
+  for (let i = 0; i < ps.length; i++) {
+    ps[i].classList.toggle("active", Number(ps[i].getAttribute("data-idx")) === idx);
+  }
+}
+
+function currentSetCtx() {
+  const ex = activeExercise();
+  if (!ex) return null;
+  const cnt = getCount(currentDay, ex);
+  const d = getDraft(currentDay, ex.id, cnt, ex.rir);
+  return { ex: ex, cnt: cnt, d: d, idx: activeIdxFor(ex.id, d, cnt) };
+}
+
+function dialLive(kind, el) {
+  const cell = el.closest ? el.closest(".dial-cell") : null;
+  if (!cell) return;
+  const v = parseFloat(String(el.value).replace(",", "."));
+  const pct = kind === "w" ? Math.min(1, (isFinite(v) ? v : 0) / 150) : Math.min(1, (isFinite(v) ? v : 0) / 30);
+  const arc = cell.querySelector(".arc");
+  if (arc) {
+    const C = Number(arc.getAttribute("stroke-dasharray")) || 0;
+    arc.setAttribute("stroke-dashoffset", (C * (1 - pct)).toFixed(1));
+  }
+  const ticks = cell.querySelectorAll(".tk");
+  for (let i = 0; i < ticks.length; i++) {
+    ticks[i].classList.toggle("lit", (i / ticks.length) <= pct);
+  }
+}
+
+function dialCommit(kind, el) {
+  const ctx = currentSetCtx();
+  if (!ctx) return;
+  const raw = String(el.value == null ? "" : el.value).replace(",", ".").trim();
+  const v = parseFloat(raw);
+  let p = parseSet(ctx.d.sets[ctx.idx]) || (PREV_CACHE[ctx.ex.id] && parseSet(PREV_CACHE[ctx.ex.id].sets[ctx.idx]));
+  if (!p) p = { prefix: "", weight: 0, unit: "kg", reps: goalRepsOf(ctx.ex.goal) || 10 };
+  else p = { prefix: p.prefix || "", weight: p.weight, unit: p.unit, reps: p.reps };
+
+  if (kind === "w") {
+    if (raw === "") return;
+    p.weight = isFinite(v) ? Math.max(0, Math.round(v * 10) / 10) : 0;
+    if (!p.unit || p.unit === "맨몸") p.unit = "kg";
+  } else {
+    if (raw === "") return;
+    p.reps = Math.max(1, Math.round(isFinite(v) ? v : (p.reps || 1)));
+  }
+  const next = buildSet(p);
+  if (next === String(ctx.d.sets[ctx.idx] || "")) return;
+  ctx.d.sets[ctx.idx] = next;
+  clearAuto(ctx.d, ctx.idx);
+  saveState("draft");
+  render();
+}
+
+function dialKey(ev, el) {
+  if (ev.key === "Enter") { ev.preventDefault(); el.blur(); }
+}
+
+function dialStep(kind, sign) {
+  const ctx = currentSetCtx();
+  if (!ctx) return;
+  adjustSet(ctx.ex.id, ctx.idx, kind, sign);
+}
+
+/* ---------- SET 완료 · 휴식 시작 ---------- */
+function completeSet() {
+  const ctx = currentSetCtx();
+  if (!ctx) { showToast("먼저 종목을 추가해 주세요"); return; }
+  const ex = ctx.ex, cnt = ctx.cnt, d = ctx.d;
+  let idx = ctx.idx;
+
+  if (d.done[idx]) {
+    // 이미 끝낸 세트면 남은 세트로
+    let next = -1;
+    for (let i = 0; i < cnt; i++) { if (!d.done[i]) { next = i; break; } }
+    if (next < 0) {
+      showToast("이 종목은 모든 세트 완료");
+      advanceToNextExercise(ex);
+      render();
+      return;
+    }
+    idx = next;
+    ACTIVE_SET[ex.id] = idx;
+  }
+
+  toggleDone(ex.id, idx, ex.rest || 90);   // ✓ + 휴식 타이머 시작
+
+  // 다음 세트(또는 다음 종목)로 자동 이동
+  const cnt2 = getCount(currentDay, ex);
+  const d2 = getDraft(currentDay, ex.id, cnt2, ex.rir);
+  let nextIdx = -1;
+  for (let i = 0; i < cnt2; i++) { if (!d2.done[i]) { nextIdx = i; break; } }
+  if (nextIdx >= 0) {
+    ACTIVE_SET[ex.id] = nextIdx;
+  } else {
+    advanceToNextExercise(ex);
+    showToast(ex.name + " 완료 · 다음 종목");
+  }
+  render();
+}
+
+function advanceToNextExercise(ex) {
+  const list = dayExercises(currentDay);
+  const i = list.findIndex(function (e) { return e.id === ex.id; });
+  for (let k = 1; k <= list.length; k++) {
+    const e = list[(i + k) % list.length];
+    const cnt = getCount(currentDay, e);
+    const d = getDraft(currentDay, e.id, cnt, e.rir);
+    if (d.done.slice(0, cnt).filter(Boolean).length < cnt) {
+      ACTIVE_EX[currentDay] = e.id;
+      return;
+    }
+  }
+}
+
+/* ---------- RIR 칩 ---------- */
+function setRirChip(exId, v) {
+  if (!state.draft[currentDay] || !state.draft[currentDay][exId]) {
+    const ex = findExercise(exId);
+    if (ex) getDraft(currentDay, exId, getCount(currentDay, ex), ex.rir);
+  }
+  if (!state.draft[currentDay] || !state.draft[currentDay][exId]) return;
+  state.draft[currentDay][exId].rir = v;
+  saveState("draft");
+  render();
+}
+
+/* ---------- 이전 기록 시트 ---------- */
+function openPrevSheet(exId) {
+  const ex = dayExercises(currentDay).filter(function (e) { return e.id === exId; })[0];
+  if (!ex) return;
+  const prev = PREV_CACHE[exId] || getPrev(currentDay, ex);
+  if (!prev) { showToast("이전 기록이 없어요 (첫 세션)"); return; }
+  const chips = (prev.sets || []).map(function (s, i) {
+    if (!s || !String(s).trim()) return "";
+    return '<button class="chip" onclick="fillPrev(\'' + exId + '\',' + i + ');closeSheet();">' + (i + 1) + '세트 · ' + esc(s) + '</button>';
+  }).join("");
+  document.getElementById("sheet").innerHTML =
+    '<div class="sheet-title">이전 기록 · ' + esc(prev.date) + '</div>' +
+    '<div class="sheet-sub">' + (prev.source === "real" ? "앱 기록" : "시트 기록") + (prev.rir ? " · RIR " + esc(prev.rir) : "") + ' — 세트를 누르면 그 칸에 들어갑니다.</div>' +
+    '<div class="chip-row">' + (chips || '<span class="fld-note">세트 기록 없음</span>') + '</div>' +
+    (prev.memo ? '<div class="fld-note">' + esc(prev.memo) + '</div>' : "") +
+    '<div class="sheet-btns"><button class="btn btn-ghost" onclick="closeSheet()">닫기</button>' +
+    '<button class="btn btn-save" onclick="fillPrevAll(\'' + exId + '\')">전부 채우기</button></div>';
+  openSheet();
+}
+
+function fillPrevAll(exId) {
+  const prev = PREV_CACHE[exId];
+  if (!prev) { closeSheet(); return; }
+  (prev.sets || []).forEach(function (s, i) {
+    if (s && String(s).trim()) fillPrev(exId, i);
+  });
+  closeSheet();
+}
+
+/* ---------- 음성 · 한 줄 입력 시트 ---------- */
+function openVoiceSheet() {
+  document.getElementById("sheet").innerHTML =
+    '<div class="sheet-title">음성 · 한 줄 입력</div>' +
+    '<div class="sheet-sub">말하거나 적으면 종목·무게·횟수·세트를 자동으로 나눠 채워요.</div>' +
+    '<div class="qi-head"><span class="hud-label">VOICE PARSER</span><span class="qi-ver" id="qiVer">PARSE v8</span></div>' +
+    '<div class="qi-row">' +
+      '<textarea class="qi-input" id="qiInput" rows="3" enterkeyhint="enter" placeholder="예) 벤치 80 10회 4셋, 인클라인 덤벨 24 12 3셋, 딥스 15개 3셋" aria-label="운동 한 줄 입력"></textarea>' +
+      '<button class="qi-mic" id="qiMic" type="button" onclick="quickMic()" aria-label="음성으로 입력" title="음성으로 입력">🎙️</button>' +
+    '</div>' +
+    '<div class="qi-actions">' +
+      '<button class="qi-fill" type="button" onclick="quickPreview()">자동 채우기</button>' +
+      '<button class="qi-clear" type="button" onclick="quickClear()">지우기</button>' +
+    '</div>' +
+    '<div class="qi-status" id="qiStatus"></div>' +
+    '<div class="qi-pv" id="qiPreview"></div>' +
+    '<div class="qi-undo" id="qiUndo"><span id="qiUndoMsg"></span><button type="button" onclick="quickUndo()">되돌리기</button></div>';
+  openSheet("qiInput");
+}
+
+/* ---------- 유틸리티 시트 ---------- */
+function openToolsSheet() {
+  const wt = todayWeight();
+  const hid = hiddenBaseExercises(currentDay).length;
+  document.getElementById("sheet").innerHTML =
+    '<div class="sheet-title">유틸리티</div>' +
+    '<div class="sheet-sub">' + esc((PROGRAM[currentDay] || {}).label || "") + ' · ' + esc(todayStr()) + '</div>' +
+    '<div class="menu-list">' +
+      '<button class="menu-item" onclick="openVoiceSheet()"><span class="mi-ico">◉</span>음성 · 한 줄 입력</button>' +
+      '<button class="menu-item" onclick="closeSheet();focusWeight()"><span class="mi-ico">KG</span>오늘 체중 입력<span class="mi-sub">' + (wt ? esc(wt) + "kg" : "미입력") + '</span></button>' +
+      '<button class="menu-item" onclick="openAddSheet()"><span class="mi-ico">＋</span>운동 종목 추가</button>' +
+      '<button class="menu-item" onclick="openHiddenSheet()"><span class="mi-ico">↺</span>숨긴 종목 되살리기<span class="mi-sub">' + hid + '개</span></button>' +
+      '<button class="menu-item" onclick="closeSheet();openPrevSheet(currentExIdForTools())"><span class="mi-ico">⟲</span>이번 종목 이전 기록</button>' +
+      '<button class="menu-item" onclick="closeSheet();copyReport()"><span class="mi-ico">⧉</span>요니에게 보낼 텍스트 복사</button>' +
+      '<button class="menu-item" onclick="closeSheet();finishSession()"><span class="mi-ico">✓</span>오늘 기록 저장</button>' +
+      '<button class="menu-item" onclick="openSyncSheet()"><span class="mi-ico">☁</span>기기 간 동기화<span class="mi-sub">' + esc(syncStatusText()) + '</span></button>' +
+      '<button class="menu-item" onclick="closeSheet();showCoachMemo()"><span class="mi-ico">✦</span>코치 메모 보기</button>' +
+    '</div>' +
+    '<div class="fld-note" style="margin-top:12px">J.A.R.V.I.S. HUD · 운동 기록 · 기록은 이 폰과 동기화 코드로 연결된 기기에 저장됩니다.</div>';
+  openSheet();
+}
+
+function currentExIdForTools() {
+  const ex = activeExercise();
+  return ex ? ex.id : "";
+}
+
+function focusWeight() {
+  const el = document.getElementById("wtInp");
+  if (!el) return;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  setTimeout(function () { try { el.focus(); } catch (e) { /* ignore */ } }, 280);
+}
+
+function showCoachMemo() {
+  const b = document.getElementById("fbBanner");
+  if (!b || b.style.display === "none") { showToast("코치 메모가 없어요"); return; }
+  b.classList.add("open");
+  b.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+/* ---------- 코치 메모 ---------- */
+function renderFeedback() {
+  const box = document.getElementById("fbBanner");
+  const lbl = document.getElementById("fbLabel");
+  const txt = document.getElementById("fbText");
+  if (box && lbl && txt) {
+    if (FEEDBACK && FEEDBACK.text) {
+      lbl.textContent = "COACH MEMO" + (FEEDBACK.date ? " · " + FEEDBACK.date : "");
+      txt.textContent = FEEDBACK.text;
+      box.style.display = "block";
+    } else {
+      box.style.display = "none";
+    }
+  }
+  renderSyncNote();
+}
+
+/* ---------- 상단 상태줄 ---------- */
+function renderSyncNote() {
+  const note = document.getElementById("syncNote");
+  if (!note) return;
+  const st = SYNC.status;
+  const synced = st === "synced" ? "SYNC ✓" + (SYNC.lastAt ? " " + hhmm(SYNC.lastAt) : "")
+    : st === "saving" ? "SYNC ↑"
+    : st === "loading" ? "SYNC ~"
+    : st === "offline" ? "SYNC ✕ 오프라인"
+    : "SYNC —";
+  const parts = [];
+  parts.push(ONLINE ? "ROUTINE " + (PROGRAM_UPDATED || "LOCAL") : "OFFLINE · 내장 루틴");
+  parts.push(synced);
+  note.className = "sync-note" + ((st === "offline" || !ONLINE) ? " off" : "");
+  note.textContent = parts.join("  ·  ");
+}
+
+/* ---------- 소리 버튼 ---------- */
+function renderSoundBtn() {
+  const b = document.getElementById("sndBtn");
+  if (!b) return;
+  b.textContent = SOUND_ON ? "🔔" : "🔕";
+  b.classList.toggle("off", !SOUND_ON);
+  b.classList.toggle("on", SOUND_ON);
+}
+
+/* ---------- 아크 리액터 타이머 ---------- */
+function fmt(s) {
+  const v = Math.max(0, Math.round(s));
+  return String(Math.floor(v / 60)).padStart(2, "0") + ":" + String(v % 60).padStart(2, "0");
+}
+
+function paintArc() {
+  const timeEl = document.getElementById("arcTime");
+  const arc = document.getElementById("arcBtn");
+  const left = Math.max(0, remSec);
+  if (timeEl) {
+    timeEl.textContent = TIMER_DONE ? "READY" : fmt(left);
+    timeEl.classList.toggle("small", TIMER_DONE);
+  }
+  if (!arc) return;
+  const segs = arc.querySelectorAll(".seg");
+  const pct = TIMER_TOTAL > 0 ? Math.max(0, Math.min(1, left / TIMER_TOTAL)) : 0;
+  const lit = TIMER_DONE ? segs.length : Math.ceil(pct * segs.length);
+  for (let i = 0; i < segs.length; i++) {
+    segs[i].classList.toggle("lit", i < lit);
+  }
+  arc.classList.toggle("running", TIMER_RUNNING);
+  arc.classList.toggle("done", TIMER_DONE);
+}
+
+function startTimer(sec) {
+  clearInterval(timerInt);
+  const s = Number(sec) || 90;
+  TIMER_TOTAL = s;
+  remSec = s;
+  TIMER_RUNNING = true;
+  TIMER_DONE = false;
+  paintArc();
+  timerInt = setInterval(function () {
+    remSec--;
+    if (remSec <= 0) {
+      clearInterval(timerInt);
+      TIMER_RUNNING = false;
+      TIMER_DONE = true;
+      remSec = 0;
+      paintArc();
+      if (navigator.vibrate) navigator.vibrate([220, 100, 220]);
+      beep();
+      showToast("휴식 완료 · 다음 세트");
+      return;
+    }
+    paintArc();
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInt);
+  TIMER_RUNNING = false;
+  TIMER_DONE = false;
+  remSec = TIMER_TOTAL || 90;
+  paintArc();
+  showToast("타이머 정지");
+}
+
+function toggleTimer() {
+  if (TIMER_RUNNING) {
+    clearInterval(timerInt);
+    TIMER_RUNNING = false;
+    paintArc();
+    showToast("일시정지 · " + fmt(remSec));
+    return;
+  }
+  const resume = TIMER_DONE || remSec <= 0;
+  startTimer(resume ? (TIMER_TOTAL || 90) : remSec);
+}
+
+/* ---------- 새로 그리기 ---------- */
+function render() {
+  // 입력 중이던 세트 칸은 다시 그려도 포커스를 되돌린다 (키보드가 내려가지 않게)
+  let keepFocus = null;
+  const ae = document.activeElement;
+  if (ae && ae.classList && ae.classList.contains("set-inp")) {
+    const row = ae.closest ? ae.closest(".set-row") : null;
+    if (row && row.id) keepFocus = row.id;
+  }
+
+  const dateEl = document.getElementById("todayLabel");
+  if (dateEl) dateEl.textContent = todayStr();
+  const mBtn = document.getElementById("modeBtn");
+  if (mBtn) {
+    mBtn.classList.toggle("active", viewMode === "history");
+    mBtn.setAttribute("aria-pressed", viewMode === "history" ? "true" : "false");
+  }
+
+  renderTabs();
+  const rec = document.getElementById("recordView");
+  const his = document.getElementById("historyView");
+  const dock = document.getElementById("dock");
+  if (rec) rec.style.display = viewMode === "record" ? "block" : "none";
+  if (his) his.style.display = viewMode === "history" ? "block" : "none";
+  if (dock) dock.style.display = viewMode === "record" ? "flex" : "none";
+
+  if (viewMode === "history") {
+    renderHistory();
+    renderSyncStatus();
+    return;
+  }
+
+  renderFeedback();
+
+  const exList = dayExercises(currentDay);
+  let totalSets = 0, doneSets = 0;
+  exList.forEach(function (ex) {
+    const cnt = getCount(currentDay, ex);
+    const d = getDraft(currentDay, ex.id, cnt, ex.rir);
+    PREV_CACHE[ex.id] = getPrev(currentDay, ex);
+    totalSets += cnt;
+    doneSets += d.done.slice(0, cnt).filter(Boolean).length;
+  });
+  const dc = document.getElementById("doneCount");
+  if (dc) dc.textContent = doneSets + " / " + totalSets + " SET";
+
+  renderStepper(exList);
+  renderCard(exList);
+
+  const wtEl = document.getElementById("wtInp");
+  if (wtEl && document.activeElement !== wtEl) wtEl.value = todayWeight();
+  renderSoundBtn();
+  if (keepFocus) restoreSetFocus(keepFocus);
+}
+
+/* ---------- 한 줄 입력 채우기 (시트 닫고 그 종목으로 이동) ---------- */
+function quickApply() {
+  const items = QP_ITEMS || [];
+  if (!items.length) return;
+  qpSnapshot();
+  const dayKey = currentDay;
+  let created = 0, filled = 0, firstId = null;
+
+  items.forEach(function (item) {
+    const sets = (item.resolved || []).filter(function (st) { return st.r != null || st.w != null; });
+    if (!sets.length) return;
+
+    let ex = item.exId ? dayExercises(dayKey).filter(function (e) { return e.id === item.exId; })[0] : null;
+    if (!ex) ex = dayExercises(dayKey).filter(function (e) { return qpNorm(e.name) === qpNorm(item.name); })[0] || null;
+
+    if (!ex) {
+      const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      const repsTxt = sets[0] && sets[0].r != null ? String(sets[0].r) : "";
+      const goal = cutGoal(sets.length, repsTxt) || sets.length + "세트";
+      state.custom[dayKey] = customExercises(dayKey).concat([{ id: id, name: item.name, goal: goal, sets: sets.length, rest: 90, rir: "2" }]);
+      state.order[dayKey] = ensureOrder(dayKey);
+      if (!state.counts[dayKey]) state.counts[dayKey] = {};
+      state.counts[dayKey][id] = sets.length;
+      created++;
+      ex = dayExercises(dayKey).filter(function (e) { return e.id === id; })[0];
+    }
+    if (!ex) return;
+
+    const cur = getCount(dayKey, ex);
+    let start = 0;
+    if (QP_MODE === "append") {
+      const probe = getDraft(dayKey, ex.id, cur, ex.rir);
+      while (start < cur && String(probe.sets[start] || "").trim() !== "") start++;
+    }
+    const want = QP_MODE === "replace" ? Math.max(cur, sets.length) : Math.max(cur, start + sets.length);
+    const cnt = Math.max(1, Math.min(MAX_SETS, want));
+    saveCount(dayKey, ex.id, cnt);
+    const d = getDraft(dayKey, ex.id, cnt, ex.rir);
+    for (let i = 0; i < sets.length; i++) {
+      const k = start + i;
+      if (k >= cnt) break;
+      d.sets[k] = qpSetString(sets[i]);
+      d.done[k] = false;
+      clearAuto(d, k);
+      filled++;
+    }
+    if (!firstId) firstId = ex.id;
+  });
+
+  saveState(["draft", "counts", "custom", "order"]);
+  QP_ITEMS = null;
+  const box = qpEl("qiPreview");
+  if (box) { box.classList.remove("open"); box.innerHTML = ""; }
+  const input = qpEl("qiInput");
+  if (input) input.value = "";
+  if (firstId) ACTIVE_EX[dayKey] = firstId;
+  if (document.getElementById("sheetWrap") && document.getElementById("sheetWrap").classList.contains("open")) closeSheet();
+  render();
+  showToast(items.length + "개 종목 " + filled + "세트 채움" + (created ? " · 새 종목 " + created + "개" : ""));
+  if (firstId) setTimeout(scrollToCard, 120);
+}
+
+/* ---------- 종목 추가 (새 종목으로 이동) ---------- */
+function submitAddExercise() {
+  const nameEl = document.getElementById("addName");
+  const repsEl = document.getElementById("addReps");
+  if (!nameEl || !repsEl) return;
+  const name = (nameEl.value || "").replace(/\s+/g, " ").trim();
+  if (!name) { showToast("종목명을 입력해 주세요"); nameEl.focus(); return; }
+  const dupe = dayExercises(currentDay).some(function (ex) {
+    return String(ex.name).replace(/\s+/g, " ").trim() === name;
+  });
+  if (dupe) { showToast("이미 같은 이름의 종목이 있어요"); nameEl.focus(); return; }
+
+  const sets = ADD_SETS;
+  const goal = cutGoal(sets, repsEl.value) || (sets + "세트");
+  const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+  if (!Array.isArray(state.custom[currentDay])) state.custom[currentDay] = [];
+  state.custom[currentDay].push({ id: id, name: name, goal: goal, sets: sets, rest: 90, rir: "2" });
+  state.order[currentDay] = ensureOrder(currentDay);
+  if (!state.counts[currentDay]) state.counts[currentDay] = {};
+  state.counts[currentDay][id] = sets;
+  saveState(["custom", "order", "counts"]);
+  closeSheet();
+  ACTIVE_EX[currentDay] = id;
+  render();
+  showToast('"' + name + '" 종목을 추가했어요');
+  setTimeout(scrollToCard, 140);
+}
+
 const DEFAULT_PROGRAM = {
   day1: {
     label: "Day 1 밀기",
@@ -712,15 +1311,6 @@ function activeIdxFor(exId, d, cnt) {
   return 0;
 }
 
-function setActiveSet(exId, idx) {
-  ACTIVE_SET[exId] = idx;
-  const card = document.getElementById("card_" + exId);
-  if (!card) return;
-  const rows = card.querySelectorAll(".qs-row");
-  for (let i = 0; i < rows.length; i++) {
-    rows[i].style.display = (Number(rows[i].getAttribute("data-idx")) === idx) ? "flex" : "none";
-  }
-}
 
 // ================= 다음 세트 자동 채우기 =================
 // 직전 세트에 적은 무게·횟수를 다음 세트 칸에 그대로 채워 둔다.
@@ -895,12 +1485,6 @@ function beep() {
   });
 }
 
-function renderSoundBtn() {
-  const b = document.getElementById("sndBtn");
-  if (!b) return;
-  b.textContent = SOUND_ON ? "🔔" : "🔕";
-  b.classList.toggle("off", !SOUND_ON);
-}
 
 function toggleSound() {
   SOUND_ON = !SOUND_ON;
@@ -1135,18 +1719,6 @@ function getPrev(day, ex) {
 
 let PREV_CACHE = {};
 
-function renderTabs() {
-  const tabs = document.getElementById("tabs");
-  tabs.style.display = viewMode === "record" ? "grid" : "none";
-  tabs.innerHTML = "";
-  Object.keys(PROGRAM).forEach(k => {
-    const b = document.createElement("button");
-    b.className = "tab" + (k === currentDay ? " active" : "");
-    b.textContent = PROGRAM[k].label.replace(" 하체·코어", " 코어");
-    b.onclick = () => { currentDay = k; saveState(); quickClear(); render(); };
-    tabs.appendChild(b);
-  });
-}
 
 function renderHistory() {
   const fRow = document.getElementById("histFilters");
@@ -1209,19 +1781,6 @@ function deleteHistory(dayKey, idx) {
   showToast("기록이 삭제됐어요");
 }
 
-function renderFeedback() {
-  const box = document.getElementById("fbBanner");
-  const lbl = document.getElementById("fbLabel");
-  const txt = document.getElementById("fbText");
-  if (FEEDBACK && FEEDBACK.text) {
-    lbl.textContent = (FEEDBACK.title || "코치 메모") + (FEEDBACK.date ? " · " + FEEDBACK.date : "");
-    txt.textContent = FEEDBACK.text;
-    box.style.display = "block";
-  } else {
-    box.style.display = "none";
-  }
-  renderSyncNote();
-}
 
 async function loadProgram() {
   try {
@@ -1261,180 +1820,6 @@ async function loadProgram() {
   render();
 }
 
-function render() {
-  // 입력 중이던 세트 칸은 다시 그려도 포커스를 되돌린다 (키보드가 내려가지 않게)
-  let keepFocus = null;
-  const ae = document.activeElement;
-  if (ae && ae.classList && ae.classList.contains("set-inp")) {
-    const row = ae.closest ? ae.closest(".set-row") : null;
-    if (row && row.id) keepFocus = row.id;
-  }
-
-  document.getElementById("todayLabel").textContent = todayStr();
-  const mBtn = document.getElementById("modeBtn");
-  mBtn.textContent = viewMode === "record" ? "히스토리" : "기록하기";
-  mBtn.classList.toggle("active", viewMode === "history");
-
-  renderTabs();
-  document.getElementById("recordView").style.display = viewMode === "record" ? "block" : "none";
-  document.getElementById("historyView").style.display = viewMode === "history" ? "block" : "none";
-
-  if (viewMode === "history") {
-    renderHistory();
-    return;
-  }
-
-  const dayObj = PROGRAM[currentDay];
-  document.getElementById("dayTitle").textContent = dayObj.label;
-  document.getElementById("daySub").textContent = dayObj.sub;
-  const wtEl = document.getElementById("wtInp");
-  if (wtEl && document.activeElement !== wtEl) wtEl.value = todayWeight();
-  renderSoundBtn();
-
-  const list = document.getElementById("exList");
-  list.innerHTML = "";
-  let totalSets = 0, doneSets = 0;
-
-  const exList = dayExercises(currentDay);
-  exList.forEach((ex, idx) => {
-    const cnt = getCount(currentDay, ex);
-    const d = getDraft(currentDay, ex.id, cnt, ex.rir);
-    const prev = getPrev(currentDay, ex);
-    PREV_CACHE[ex.id] = prev;
-    totalSets += cnt;
-    doneSets += d.done.slice(0, cnt).filter(Boolean).length;
-
-    const card = document.createElement("div");
-    card.className = "ex-card";
-
-    let prevHtml = `<div class="prev-box empty">직전 기록 없음 (첫 세션)</div>`;
-    if (prev) {
-      const chips = prev.sets.map((s, i) => {
-        if (!s || !String(s).trim()) return "";
-        return `<button class="prev-chip" onclick="fillPrev('${ex.id}', ${i})"><b>${i + 1}</b>·${esc(s)}</button>`;
-      }).join("");
-      prevHtml = `
-        <div class="prev-box">
-          <div class="prev-head">
-            <span>이전 ${esc(prev.date)}</span>
-            <span class="prev-tag ${prev.source === "real" ? "real" : ""}">${prev.source === "real" ? "앱 기록" : "시트 기록"}</span>
-            ${prev.rir ? `<span class="prev-rir">RIR ${esc(prev.rir)}</span>` : ""}
-            <span class="prev-rir" style="color:#71717a;">눌러 채우기</span>
-          </div>
-          <div class="prev-sets">${chips || `<span style="color:var(--muted);">세트 기록 없음</span>`}</div>
-          ${prev.memo ? `<div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc(prev.memo)}</div>` : ""}
-        </div>`;
-    }
-
-    // 총 볼륨(kg×횟수로 읽히는 세트만) + 직전 기록과 비교
-    const volToday = volumeOf(d.sets.slice(0, cnt));
-    const volPrev = prev ? volumeOf(prev.sets) : { v: 0, n: 0 };
-    let volHtml = "";
-    if (volToday.v > 0) {
-      let diffHtml = "";
-      if (volPrev.v > 0) {
-        const dv = volToday.v - volPrev.v;
-        const cls = dv > 0 ? "up" : (dv < 0 ? "down" : "same");
-        const sign = dv > 0 ? "+" : (dv < 0 ? "−" : "±");
-        diffHtml = ` <b class="vol-diff ${cls}">이전 대비 ${sign}${fmtNum(Math.abs(dv))}kg</b>`;
-      }
-      volHtml = `<span class="vol">총 볼륨 ${fmtNum(volToday.v)}kg${diffHtml}</span>`;
-    }
-
-    const allDone = cnt > 0 && d.done.slice(0, cnt).filter(Boolean).length === cnt;
-    const folded = isFolded(currentDay, ex.id);
-    const aIdx = activeIdxFor(ex.id, d, cnt);
-
-    let setsHtml = `<div class="sets-grid">`;
-    for (let i = 0; i < cnt; i++) {
-      const isDone = d.done[i];
-      const isAutoVal = !isDone && isAuto(d, i);
-      const prevSet = prev && prev.sets[i] && String(prev.sets[i]).trim() ? String(prev.sets[i]) : "";
-      const ph = prevSet ? "이전 " + prevSet : "예: 8핀x10";
-      const parsed = parseSet(d.sets[i]) || (prev && prev.sets[i] ? parseSet(prev.sets[i]) : null);
-      const stepTxt = (parsed && parsed.unit === "핀") ? "1핀" : "2.5kg";
-      setsHtml += `
-        <div class="set-row ${isDone ? "done" : ""} ${isAutoVal ? "auto" : ""}" id="row_${ex.id}_${i}">
-          <span class="set-lbl">${i + 1}</span>
-          ${isAutoVal ? `<span class="auto-tag">자동</span>` : ""}
-          <input class="set-inp" type="text" enterkeyhint="${i + 1 < cnt ? "next" : "done"}" placeholder="${esc(ph)}" value="${esc(d.sets[i] || "")}"
-            oninput="updateSet('${ex.id}', ${i}, this.value)"
-            onfocus="onSetFocus('${ex.id}', ${i}, this)"
-            onkeydown="onSetKey(event, '${ex.id}', ${i})">
-          <button class="check-btn" onclick="toggleDone('${ex.id}', ${i}, ${ex.rest})">${isDone ? "✓" : ""}</button>
-        </div>
-        <div class="qs-row" data-idx="${i}" style="display:${aIdx === i ? "flex" : "none"};">
-          <button class="qs-btn" onclick="adjustSet('${ex.id}', ${i}, 'w', -1)" aria-label="무게 줄이기">−${stepTxt}</button>
-          <button class="qs-btn" onclick="adjustSet('${ex.id}', ${i}, 'w', 1)" aria-label="무게 늘리기">+${stepTxt}</button>
-          <button class="qs-btn" onclick="adjustSet('${ex.id}', ${i}, 'r', -1)" aria-label="횟수 줄이기">−1회</button>
-          <button class="qs-btn" onclick="adjustSet('${ex.id}', ${i}, 'r', 1)" aria-label="횟수 늘리기">+1회</button>
-        </div>`;
-    }
-    setsHtml += `</div>`;
-
-    const rirOpts = ["0","1","2","3","4"].map(v => `<option value="${v}" ${d.rir === v ? "selected" : ""}>RIR ${v}</option>`).join("");
-
-    const isCustom = isCustomId(ex.id);
-    const canUp = idx > 0;
-    const canDown = idx < exList.length - 1;
-    card.id = "card_" + ex.id;
-    card.innerHTML = `
-      <div class="ex-head">
-        <div class="ex-head-left">
-          <div class="ex-name">${idx + 1}. ${esc(ex.name)}${isCustom ? ` <span class="ex-tag" aria-hidden="true">커스텀</span>` : ""}${allDone ? ` <span class="done-badge">✓ 완료</span>` : ""}</div>
-          <div class="ex-meta">
-            <span class="ex-goal">${esc(ex.goal)}</span>
-            ${volHtml}
-          </div>
-        </div>
-        <div class="ex-head-right">
-          <div class="move-box">
-            <button class="move-btn" onclick="moveExercise('${ex.id}', -1)" ${canUp ? "" : "disabled"} aria-label="위로 이동" title="위로 이동">▲</button>
-            <button class="move-btn" onclick="moveExercise('${ex.id}', 1)" ${canDown ? "" : "disabled"} aria-label="아래로 이동" title="아래로 이동">▼</button>
-          </div>
-          <button class="edit-btn" onclick="openEditSheet('${ex.id}')">변경</button>
-        </div>
-      </div>
-      <div class="ex-body"${folded ? ' style="display:none;"' : ""}>
-        ${prevHtml}
-        ${setsHtml}
-        <div class="set-ctrl">
-          <button class="set-btn" onclick="changeSets('${ex.id}', 1)">＋ 세트 추가</button>
-          <button class="set-btn minus" onclick="changeSets('${ex.id}', -1)" ${cnt <= 1 ? "disabled" : ""}>− 세트</button>
-        </div>
-        <div class="meta-row">
-          <select class="rir-select" onchange="updateRir('${ex.id}', this.value)">${rirOpts}</select>
-          <input class="memo-inp" type="text" placeholder="메모 (핀 위치, 느낌 등)" value="${esc(d.memo || "")}"
-            oninput="updateMemo('${ex.id}', this.value)">
-        </div>
-      </div>
-      <div class="ex-foot">
-        <button class="fold-btn" onclick="toggleFold('${ex.id}')">${folded ? "펼치기" : "접기"}</button>
-        <button class="del-ex-btn" onclick="deleteExercise('${ex.id}')" aria-label="${esc(ex.name)} 종목 삭제">종목 삭제</button>
-      </div>`;
-    list.appendChild(card);
-  });
-
-  if (!exList.length) {
-    const empty = document.createElement("div");
-    empty.className = "ex-card";
-    empty.style.cssText = "text-align:center;color:var(--muted);padding:26px 12px;line-height:1.6;";
-    empty.innerHTML = "이 날은 종목이 모두 숨겨져 있어요.<br>'운동 종목 추가'로 새 종목을 넣거나, 아래에서 되살릴 수 있어요.";
-    list.appendChild(empty);
-  }
-
-  const hid = hiddenBaseExercises(currentDay);
-  if (hid.length) {
-    const bar = document.createElement("div");
-    bar.className = "hidden-bar";
-    bar.innerHTML = `<span>숨긴 종목 ${hid.length}개</span><button class="hidden-restore" onclick="openHiddenSheet()">되살리기</button>`;
-    list.appendChild(bar);
-  }
-
-  document.getElementById("doneCount").textContent = `${doneSets} / ${totalSets} 세트`;
-
-  if (keepFocus) restoreSetFocus(keepFocus);
-}
 
 function findExercise(exId) {
   return dayExercises(currentDay).filter(e => e.id === exId)[0] || null;
@@ -1676,32 +2061,6 @@ function addSetsStep(delta) {
   if (el) el.textContent = ADD_SETS + "세트";
 }
 
-function submitAddExercise() {
-  const nameEl = document.getElementById("addName");
-  const repsEl = document.getElementById("addReps");
-  if (!nameEl || !repsEl) return;
-  const name = (nameEl.value || "").replace(/\s+/g, " ").trim();
-  if (!name) { showToast("종목명을 입력해 주세요"); nameEl.focus(); return; }
-  const dupe = dayExercises(currentDay).some(ex => String(ex.name).replace(/\s+/g, " ").trim() === name);
-  if (dupe) { showToast("이미 같은 이름의 종목이 있어요"); nameEl.focus(); return; }
-
-  const sets = ADD_SETS;
-  const goal = cutGoal(sets, repsEl.value) || `${sets}세트`;
-  const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-  if (!Array.isArray(state.custom[currentDay])) state.custom[currentDay] = [];
-  state.custom[currentDay].push({ id, name, goal, sets, rest: 90, rir: "2" });
-  state.order[currentDay] = ensureOrder(currentDay); // 새 종목은 맨 아래에 붙는다
-  if (!state.counts[currentDay]) state.counts[currentDay] = {};
-  state.counts[currentDay][id] = sets;
-  saveState(["custom", "order", "counts"]);
-  closeSheet();
-  render();
-  showToast(`"${name}" 종목을 추가했어요`);
-  setTimeout(() => {
-    const card = document.getElementById("card_" + id);
-    if (card && card.scrollIntoView) card.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, 120);
-}
 
 function openEditSheet(exId) {
   const dayKey = currentDay;
@@ -1879,32 +2238,6 @@ function openHiddenSheet() {
   openSheet();
 }
 
-let timerInt = null, remSec = 90;
-function fmt(s) { return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }
-function startTimer(sec) {
-  clearInterval(timerInt);
-  remSec = sec;
-  const disp = document.getElementById("timerDisplay");
-  disp.classList.remove("done");
-  disp.textContent = fmt(remSec);
-  timerInt = setInterval(() => {
-    remSec--;
-    if (remSec <= 0) {
-      clearInterval(timerInt);
-      disp.textContent = "끝!";
-      disp.classList.add("done");
-      if (navigator.vibrate) navigator.vibrate([220, 100, 220]);
-      beep();
-      return;
-    }
-    disp.textContent = fmt(remSec);
-  }, 1000);
-}
-function stopTimer() {
-  clearInterval(timerInt);
-  document.getElementById("timerDisplay").textContent = "01:30";
-  document.getElementById("timerDisplay").classList.remove("done");
-}
 
 // ================= 🎙️ 한 줄/음성 입력 =================
 // quick-parse.js 의 quickParse() 가 문장을 종목·무게·횟수·세트로 나누고,
@@ -2181,69 +2514,6 @@ function qpShowUndo(on, msg) {
   if (on) window._qpUndoT = setTimeout(() => { box.classList.remove("show"); QP_UNDO = null; }, 15000);
 }
 
-function quickApply() {
-  const items = QP_ITEMS || [];
-  if (!items.length) return;
-  qpSnapshot();
-  const dayKey = currentDay;
-  let created = 0, filled = 0, firstId = null;
-
-  items.forEach(item => {
-    const sets = (item.resolved || []).filter(st => st.r != null || st.w != null);
-    if (!sets.length) return;
-
-    let ex = item.exId ? dayExercises(dayKey).filter(e => e.id === item.exId)[0] : null;
-    if (!ex) ex = dayExercises(dayKey).filter(e => qpNorm(e.name) === qpNorm(item.name))[0] || null;
-
-    if (!ex) {
-      const id = "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      const repsTxt = sets[0] && sets[0].r != null ? String(sets[0].r) : "";
-      const goal = cutGoal(sets.length, repsTxt) || `${sets.length}세트`;
-      state.custom[dayKey] = customExercises(dayKey).concat([{ id, name: item.name, goal, sets: sets.length, rest: 90, rir: "2" }]);
-      state.order[dayKey] = ensureOrder(dayKey);
-      if (!state.counts[dayKey]) state.counts[dayKey] = {};
-      state.counts[dayKey][id] = sets.length;
-      created++;
-      ex = dayExercises(dayKey).filter(e => e.id === id)[0];
-    }
-    if (!ex) return;
-
-    const cur = getCount(dayKey, ex);
-    let start = 0;
-    if (QP_MODE === "append") {
-      const probe = getDraft(dayKey, ex.id, cur, ex.rir);
-      while (start < cur && String(probe.sets[start] || "").trim() !== "") start++;
-    }
-    const want = QP_MODE === "replace" ? Math.max(cur, sets.length) : Math.max(cur, start + sets.length);
-    const cnt = Math.max(1, Math.min(MAX_SETS, want));
-    saveCount(dayKey, ex.id, cnt);
-    const d = getDraft(dayKey, ex.id, cnt, ex.rir);
-    for (let i = 0; i < sets.length; i++) {
-      const k = start + i;
-      if (k >= cnt) break;
-      d.sets[k] = qpSetString(sets[i]);
-      d.done[k] = false;
-      clearAuto(d, k);
-      filled++;
-    }
-    if (!firstId) firstId = ex.id;
-  });
-
-  saveState(["draft", "counts", "custom", "order"]);
-  QP_ITEMS = null;
-  const box = qpEl("qiPreview");
-  if (box) { box.classList.remove("open"); box.innerHTML = ""; }
-  const input = qpEl("qiInput");
-  if (input) input.value = "";
-  render();
-  qpShowUndo(true, `${items.length}개 종목 ${filled}세트 채움${created ? ` · 새 종목 ${created}개 추가` : ""}`);
-  if (firstId) {
-    setTimeout(() => {
-      const card = document.getElementById("card_" + firstId);
-      if (card && card.scrollIntoView) card.scrollIntoView({ block: "start", behavior: "smooth" });
-    }, 120);
-  }
-}
 
 function quickUndo() {
   if (!QP_UNDO) return;
@@ -2424,16 +2694,6 @@ function syncStatusText() {
 }
 
 // 상단 한 줄 표시: 루틴 기준 + 동기화 상태 (기록 탭의 syncNote)
-function renderSyncNote() {
-  const note = document.getElementById("syncNote");
-  if (!note) return;
-  const parts = [];
-  if (ONLINE) { if (PROGRAM_UPDATED) parts.push("루틴 " + PROGRAM_UPDATED + " 기준"); }
-  else parts.push("오프라인 · 내장 루틴");
-  parts.push(syncStatusText());
-  note.className = "sync-note" + ((SYNC.status === "offline" || !ONLINE) ? " off" : "");
-  note.textContent = parts.join(" · ");
-}
 
 function renderSyncStatus() {
   renderSyncNote();
@@ -2689,6 +2949,10 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
 }
+
+/* 아크 리액터 초기 표시 */
+paintArc();
+
 </script>
 </body>
 </html>
