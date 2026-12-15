@@ -12,7 +12,7 @@
 <link rel="icon" href="./icon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <title>J.A.R.V.I.S. · 운동 기록</title>
-<link rel="stylesheet" href="./app.css?v=20261215a">
+<link rel="stylesheet" href="./app.css?v=20261215d">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -295,6 +295,16 @@ function shortVal(raw) {
 }
 
 /* ---------- 홀로그램 인체 SVG ---------- */
+// 팔·다리: 위에서 아래로 가늘어지는 캡슐 모양
+function limbPath(x1, y1, w1, x2, y2, w2) {
+  const a1 = w1 / 2, a2 = w2 / 2;
+  return 'M' + (x1 - a1).toFixed(1) + ' ' + y1 +
+    'L' + (x2 - a2).toFixed(1) + ' ' + y2 +
+    'A' + a2 + ' ' + a2 + ' 0 0 0 ' + (x2 + a2).toFixed(1) + ' ' + y2 +
+    'L' + (x1 + a1).toFixed(1) + ' ' + y1 +
+    'A' + a1 + ' ' + a1 + ' 0 0 0 ' + (x1 - a1).toFixed(1) + ' ' + y1 + 'Z';
+}
+
 function bodySVG(key) {
   const M = MUSCLE[key] || MUSCLE.chest;
   const back = M.view === "back";
@@ -337,22 +347,22 @@ function bodySVG(key) {
     '<svg viewBox="0 0 120 212" role="img" aria-label="' + esc(M.ko) + ' 홀로그램">' +
       '<g fill="rgba(0,229,255,0.075)" stroke="rgba(0,229,255,0.52)" stroke-width="1" stroke-linejoin="round">' +
         // 머리 · 목
-        '<ellipse cx="60" cy="16.5" rx="8.6" ry="9.6"/>' +
-        '<path d="M55.4 25 L64.6 25 L65.6 33 L54.4 33 Z"/>' +
+        '<ellipse cx="60" cy="16.5" rx="8.1" ry="9.2"/>' +
+        '<path d="M55.8 25 L64.2 25 L64.9 33 L55.1 33 Z"/>' +
         // 몸통 (어깨 → 허리 → 골반)
         '<path d="M45.5 40.5 L74.5 40.5 C77.4 42.6 79.2 45.2 79.2 48.4 L76.2 62 C74.2 70 73.2 80 73.2 90 L75.2 118 L44.8 118 L46.8 90 C46.8 80 45.8 70 43.8 62 L40.8 48.4 C40.8 45.2 42.6 42.6 45.5 40.5 Z"/>' +
-        // 위팔 · 아래팔
-        '<rect x="37.6" y="43.5" width="9.6" height="41" rx="4.8" transform="rotate(-7 42.4 43.5)"/>' +
-        '<rect x="73.4" y="43.5" width="9.6" height="41" rx="4.8" transform="rotate(7 77.6 43.5)"/>' +
-        '<rect x="34.6" y="82" width="8" height="37" rx="4" transform="rotate(-3 38.6 82)"/>' +
-        '<rect x="77.4" y="82" width="8" height="37" rx="4" transform="rotate(3 81.4 82)"/>' +
+        // 위팔 · 아래팔 (가늘어지는 캡슐)
+        '<path d="' + limbPath(40.6, 45.6, 9.2, 37.6, 84, 7.8) + '"/>' +
+        '<path d="' + limbPath(37.6, 84, 7.8, 35.2, 116, 6) + '"/>' +
+        '<path d="' + limbPath(79.4, 45.6, 9.2, 82.4, 84, 7.8) + '"/>' +
+        '<path d="' + limbPath(82.4, 84, 7.8, 84.8, 116, 6) + '"/>' +
         // 허벅지 · 종아리 · 발
-        '<rect x="45.8" y="115" width="13.6" height="48" rx="6.8"/>' +
-        '<rect x="60.6" y="115" width="13.6" height="48" rx="6.8"/>' +
-        '<rect x="47.6" y="159" width="10.6" height="44" rx="5.3"/>' +
-        '<rect x="61.8" y="159" width="10.6" height="44" rx="5.3"/>' +
-        '<rect x="46" y="199" width="13.4" height="8" rx="3.4"/>' +
-        '<rect x="60.6" y="199" width="13.4" height="8" rx="3.4"/>' +
+        '<path d="' + limbPath(51.2, 116, 13.8, 52.8, 156, 10.2) + '"/>' +
+        '<path d="' + limbPath(52.8, 156, 10.2, 52.2, 195, 6.4) + '"/>' +
+        '<path d="' + limbPath(68.8, 116, 13.8, 67.2, 156, 10.2) + '"/>' +
+        '<path d="' + limbPath(67.2, 156, 10.2, 67.8, 195, 6.4) + '"/>' +
+        '<path d="M49.6 195 C49 199.6 49.6 203 51.6 203 L57.8 203 C58.6 203 58.6 201.6 58 200.4 L57.4 195 Z"/>' +
+        '<path d="M70.4 195 C71 199.6 70.4 203 68.4 203 L62.2 203 C61.4 203 61.4 201.6 62 200.4 L62.6 195 Z"/>' +
       '</g>' +
       // 관절 링
       '<g fill="none" stroke="rgba(0,229,255,0.34)" stroke-width="0.7">' +
