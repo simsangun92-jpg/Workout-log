@@ -1023,6 +1023,8 @@ function render() {
   if (dock) dock.style.display = viewMode === "record" ? "flex" : "none";
 
   if (viewMode === "history") {
+    const dcH = document.getElementById("doneCount");
+    if (dcH) dcH.textContent = "기록 보기";
     renderHistory();
     renderSyncStatus();
     return;
