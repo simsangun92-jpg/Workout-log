@@ -494,15 +494,18 @@ function renderCard(exList) {
   const pct = cnt ? Math.round((doneCnt / cnt) * 100) : 0;
   const allDone = cnt > 0 && doneCnt === cnt;
 
-  // 다이얼 값: 이번 세트에 적은 값 → 없으면 직전 기록
+  // 다이얼 값: 이 세트에 실제로 적은 값만. 비어 있으면 직전 기록을 흐린 안내로만 보여 준다.
   const cur = parseSet(d.sets[aIdx]);
   const pv = prev && prev.sets[aIdx] ? parseSet(prev.sets[aIdx]) : null;
   const ref = cur || pv;
-  const isPin = ref && ref.unit === "핀";
-  const wVal = ref ? (ref.unit === "맨몸" ? 0 : ref.weight) : "";
-  const rVal = ref && ref.reps ? ref.reps : "";
-  const wPct = isFinite(Number(wVal)) && wVal !== "" ? Math.min(1, Number(wVal) / (isPin ? 20 : 150)) : 0;
-  const rPct = isFinite(Number(rVal)) && rVal !== "" ? Math.min(1, Number(rVal) / 30) : 0;
+  const isPin = !!ref && ref.unit === "핀";
+  const unitTxt = !ref ? "KG" : (ref.unit === "핀" ? "핀" : (ref.unit === "맨몸" ? "BW" : "KG"));
+  const wVal = cur ? (cur.unit === "맨몸" ? 0 : cur.weight) : "";
+  const rVal = cur && cur.reps ? cur.reps : "";
+  const wPh = pv ? (pv.unit === "맨몸" ? 0 : pv.weight) : "";
+  const rPh = pv && pv.reps ? pv.reps : goalRepsOf(ex.goal);
+  const wPct = wVal !== "" && isFinite(Number(wVal)) ? Math.min(1, Number(wVal) / (isPin ? 20 : 150)) : 0;
+  const rPct = rVal !== "" && isFinite(Number(rVal)) ? Math.min(1, Number(rVal) / 30) : 0;
 
   // 볼륨
   const volToday = volumeOf(d.sets.slice(0, cnt));
@@ -594,9 +597,9 @@ function renderCard(exList) {
       '<div class="dial-cell">' +
         '<button class="dial-btn left" onclick="dialStep(\'w\',-1)" aria-label="중량 줄이기">−</button>' +
         '<div class="dial">' + dialSVG(wPct, false) +
-          '<input class="dial-inp" id="dialW" type="text" inputmode="decimal" autocomplete="off" value="' + (wVal === "" ? "" : esc(String(wVal))) + '" placeholder="' + (pv && pv.unit !== "맨몸" ? esc(String(pv.weight)) : "0") + '"' +
+          '<input class="dial-inp" id="dialW" type="text" inputmode="decimal" autocomplete="off" value="' + (wVal === "" ? "" : esc(String(wVal))) + '" placeholder="' + (wPh === "" ? "0" : esc(String(wPh))) + '"' +
             ' oninput="dialLive(\'w\',this)" onchange="dialCommit(\'w\',this)" onkeydown="dialKey(event,this)" aria-label="중량">' +
-          '<span class="dial-unit">KG</span>' +
+          '<span class="dial-unit">' + unitTxt + '</span>' +
         '</div>' +
         '<button class="dial-btn right" onclick="dialStep(\'w\',1)" aria-label="중량 늘리기">+</button>' +
         '<div class="dial-cap">' + (isPin ? "핀" : "중량") + ' 설정</div>' +
@@ -604,7 +607,7 @@ function renderCard(exList) {
       '<div class="dial-cell gold">' +
         '<button class="dial-btn left" onclick="dialStep(\'r\',-1)" aria-label="횟수 줄이기">−</button>' +
         '<div class="dial">' + dialSVG(rPct, true) +
-          '<input class="dial-inp" id="dialR" type="text" inputmode="numeric" autocomplete="off" value="' + (rVal === "" ? "" : esc(String(rVal))) + '" placeholder="' + esc(String(pv && pv.reps ? pv.reps : goalRepsOf(ex.goal))) + '"' +
+          '<input class="dial-inp" id="dialR" type="text" inputmode="numeric" autocomplete="off" value="' + (rVal === "" ? "" : esc(String(rVal))) + '" placeholder="' + esc(String(rPh)) + '"' +
             ' oninput="dialLive(\'r\',this)" onchange="dialCommit(\'r\',this)" onkeydown="dialKey(event,this)" aria-label="횟수">' +
           '<span class="dial-unit">회</span>' +
         '</div>' +
