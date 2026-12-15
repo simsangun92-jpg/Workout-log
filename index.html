@@ -298,50 +298,69 @@ function shortVal(raw) {
 function bodySVG(key) {
   const M = MUSCLE[key] || MUSCLE.chest;
   const back = M.view === "back";
+
+  // 와이어프레임 메시(쇄골·흉곽·복부·골반·무릎)
   const mesh = [
-    '<path d="M51.5 39.5 C55.5 43.5 64.5 43.5 68.5 39.5"/>',
-    '<path d="M46.5 52 C54.5 56.5 65.5 56.5 73.5 52"/>',
-    '<path d="M47.5 60 C55 64.5 65 64.5 72.5 60"/>',
-    '<path d="M52.5 69.5 H67.5 M52.5 76.5 H67.5 M52.5 83.5 H67.5 M52.5 90.5 H67.5"/>',
-    '<path d="M49 121 C54 125 66 125 71 121"/>',
-    '<path d="M49.6 158 h3 M67.4 158 h3"/>'
+    '<path d="M50.5 40.5 C54 44.6 66 44.6 69.5 40.5"/>',
+    '<path d="M45.5 53 C54 57.5 66 57.5 74.5 53"/>',
+    '<path d="M47 61.5 C55 66 65 66 73 61.5"/>',
+    '<path d="M52.5 69 H67.5 M52.5 76 H67.5 M52.5 83 H67.5 M52.5 90 H67.5"/>',
+    '<path d="M47 99.5 C54 103.5 66 103.5 73 99.5"/>',
+    '<path d="M50 119 C55 122 65 122 70 119"/>',
+    '<path d="M51.5 158 H57 M63 158 H68.5"/>'
   ].join("");
 
   const shapes = {
-    chest: '<path d="M57.6 50 C52 46.4 45.6 48 44.6 54.6 C43.7 60.6 49.6 64.7 56.1 63.3 C57.9 59.6 58.1 54 57.6 50 Z"/>' +
-           '<path d="M62.4 50 C68 46.4 74.4 48 75.4 54.6 C76.3 60.6 70.4 64.7 63.9 63.3 C62.1 59.6 61.9 54 62.4 50 Z"/>',
-    shoulders: '<ellipse cx="45" cy="47.6" rx="5.3" ry="4.9" transform="rotate(-16 45 47.6)"/>' +
-               '<ellipse cx="75" cy="47.6" rx="5.3" ry="4.9" transform="rotate(16 75 47.6)"/>' +
-               (back ? '<path d="M54 44 C57.5 49 62.5 49 66 44 L64 52 C61 55 59 55 56 52 Z"/>' : ''),
-    biceps: '<ellipse cx="40.6" cy="63.5" rx="3.6" ry="12.4" transform="rotate(13 40.6 63.5)"/>' +
-            '<ellipse cx="79.4" cy="63.5" rx="3.6" ry="12.4" transform="rotate(-13 79.4 63.5)"/>',
-    triceps: '<ellipse cx="43.4" cy="64" rx="3.4" ry="12" transform="rotate(13 43.4 64)"/>' +
-             '<ellipse cx="76.6" cy="64" rx="3.4" ry="12" transform="rotate(-13 76.6 64)"/>',
-    back: '<path d="M46 44.5 C52.5 49.4 67.5 49.4 74 44.5 L71.6 72 C68 84 52 84 48.4 72 Z"/>' +
-          '<path d="M53.5 36.5 C57 45 63 45 66.5 36.5 L64 43 C61 46 59 46 56 43 Z"/>',
-    quads: '<ellipse cx="53" cy="140" rx="6.2" ry="20" transform="rotate(-2 53 140)"/>' +
-           '<ellipse cx="67" cy="140" rx="6.2" ry="20" transform="rotate(2 67 140)"/>',
-    hamstrings: '<ellipse cx="53.4" cy="141" rx="6.6" ry="20.5" transform="rotate(-2 53.4 141)"/>' +
-                '<ellipse cx="66.6" cy="141" rx="6.6" ry="20.5" transform="rotate(2 66.6 141)"/>',
-    glutes: '<ellipse cx="54.4" cy="117.5" rx="7" ry="6.4"/>' +
-            '<ellipse cx="65.6" cy="117.5" rx="7" ry="6.4"/>',
-    calves: '<ellipse cx="50" cy="176" rx="5.1" ry="10.8"/>' +
-            '<ellipse cx="70" cy="176" rx="5.1" ry="10.8"/>',
-    core: '<rect x="52.4" y="67.5" width="15.2" height="30" rx="3.2"/>'
+    chest: '<path d="M58.2 49.5 C53 46 46.6 47.4 45.6 53.6 C44.7 59.4 50.4 63.4 56.6 62 C58.4 58.4 58.6 53.4 58.2 49.5 Z"/>' +
+           '<path d="M61.8 49.5 C67 46 73.4 47.4 74.4 53.6 C75.3 59.4 69.6 63.4 63.4 62 C61.6 58.4 61.4 53.4 61.8 49.5 Z"/>',
+    shoulders: '<circle cx="43.2" cy="47.6" r="5.6"/>' +
+               '<circle cx="76.8" cy="47.6" r="5.6"/>' +
+               (back ? '<path d="M53.5 43 C56.5 48.5 63.5 48.5 66.5 43 L64.5 50 C62 52.5 58 52.5 55.5 50 Z"/>' : ''),
+    biceps: '<ellipse cx="40.4" cy="63.5" rx="3.9" ry="12.6" transform="rotate(7 40.4 63.5)"/>' +
+            '<ellipse cx="79.6" cy="63.5" rx="3.9" ry="12.6" transform="rotate(-7 79.6 63.5)"/>',
+    triceps: '<ellipse cx="43.6" cy="64" rx="3.7" ry="12" transform="rotate(7 43.6 64)"/>' +
+             '<ellipse cx="76.4" cy="64" rx="3.7" ry="12" transform="rotate(-7 76.4 64)"/>',
+    back: '<path d="M45.6 45 C52.5 50 67.5 50 74.4 45 L72.5 74 C69 87 51 87 47.5 74 Z"/>' +
+          '<path d="M54 40 C57 48.5 63 48.5 66 40 L64 47 C62 49.5 58 49.5 56 47 Z"/>',
+    quads: '<ellipse cx="52.8" cy="140" rx="6.4" ry="20" transform="rotate(-1 52.8 140)"/>' +
+           '<ellipse cx="67.2" cy="140" rx="6.4" ry="20" transform="rotate(1 67.2 140)"/>',
+    hamstrings: '<ellipse cx="53.2" cy="141" rx="6.8" ry="20.5" transform="rotate(-1 53.2 141)"/>' +
+                '<ellipse cx="66.8" cy="141" rx="6.8" ry="20.5" transform="rotate(1 66.8 141)"/>',
+    glutes: '<ellipse cx="54.3" cy="118" rx="7.2" ry="6.6"/>' +
+            '<ellipse cx="65.7" cy="118" rx="7.2" ry="6.6"/>',
+    calves: '<ellipse cx="53" cy="177" rx="5.2" ry="11.5"/>' +
+            '<ellipse cx="67" cy="177" rx="5.2" ry="11.5"/>',
+    core: '<rect x="52.2" y="66.5" width="15.6" height="31" rx="3.4"/>'
   };
 
   return '' +
     '<svg viewBox="0 0 120 212" role="img" aria-label="' + esc(M.ko) + ' 홀로그램">' +
-      '<g fill="rgba(0,229,255,0.055)" stroke="rgba(0,229,255,0.55)" stroke-width="0.85" stroke-linejoin="round">' +
-        '<ellipse cx="60" cy="17" rx="8.4" ry="9.4"/>' +
-        '<path d="M55.2 25.4h9.6v7.4h-9.6z"/>' +
-        '<path d="M44 43 C40 50 42 58 45 64 C47.5 70 48.5 76 49 84 C49.2 92 47.5 100 46.5 108 C45.8 112.5 45 114.5 45 117 L75 117 C75 114.5 74.2 112.5 73.5 108 C72.5 100 70.8 92 71 84 C71.5 76 72.5 70 75 64 C78 58 80 50 76 43 Z"/>' +
-        '<path d="M45.5 45 C41 56 38.5 68 36.5 80 C35.4 88 34.4 96 33.4 104" fill="none" stroke-width="8.4" stroke-linecap="round"/>' +
-        '<path d="M74.5 45 C79 56 81.5 68 83.5 80 C84.6 88 85.6 96 86.6 104" fill="none" stroke-width="8.4" stroke-linecap="round"/>' +
-        '<path d="M52.6 116 C51 136 50.5 152 50 166 C49.6 180 49.2 192 49 202" fill="none" stroke-width="12" stroke-linecap="round"/>' +
-        '<path d="M67.4 116 C69 136 69.5 152 70 166 C70.4 180 70.8 192 71 202" fill="none" stroke-width="12" stroke-linecap="round"/>' +
+      '<g fill="rgba(0,229,255,0.075)" stroke="rgba(0,229,255,0.52)" stroke-width="1" stroke-linejoin="round">' +
+        // 머리 · 목
+        '<ellipse cx="60" cy="16.5" rx="8.6" ry="9.6"/>' +
+        '<path d="M55.4 25 L64.6 25 L65.6 33 L54.4 33 Z"/>' +
+        // 몸통 (어깨 → 허리 → 골반)
+        '<path d="M45.5 40.5 L74.5 40.5 C77.4 42.6 79.2 45.2 79.2 48.4 L76.2 62 C74.2 70 73.2 80 73.2 90 L75.2 118 L44.8 118 L46.8 90 C46.8 80 45.8 70 43.8 62 L40.8 48.4 C40.8 45.2 42.6 42.6 45.5 40.5 Z"/>' +
+        // 위팔 · 아래팔
+        '<rect x="37.6" y="43.5" width="9.6" height="41" rx="4.8" transform="rotate(-7 42.4 43.5)"/>' +
+        '<rect x="73.4" y="43.5" width="9.6" height="41" rx="4.8" transform="rotate(7 77.6 43.5)"/>' +
+        '<rect x="34.6" y="82" width="8" height="37" rx="4" transform="rotate(-3 38.6 82)"/>' +
+        '<rect x="77.4" y="82" width="8" height="37" rx="4" transform="rotate(3 81.4 82)"/>' +
+        // 허벅지 · 종아리 · 발
+        '<rect x="45.8" y="115" width="13.6" height="48" rx="6.8"/>' +
+        '<rect x="60.6" y="115" width="13.6" height="48" rx="6.8"/>' +
+        '<rect x="47.6" y="159" width="10.6" height="44" rx="5.3"/>' +
+        '<rect x="61.8" y="159" width="10.6" height="44" rx="5.3"/>' +
+        '<rect x="46" y="199" width="13.4" height="8" rx="3.4"/>' +
+        '<rect x="60.6" y="199" width="13.4" height="8" rx="3.4"/>' +
       '</g>' +
-      '<g fill="none" stroke="rgba(0,229,255,0.30)" stroke-width="0.5">' + mesh + '</g>' +
+      // 관절 링
+      '<g fill="none" stroke="rgba(0,229,255,0.34)" stroke-width="0.7">' +
+        '<circle cx="42.4" cy="47.5" r="5.4"/><circle cx="77.6" cy="47.5" r="5.4"/>' +
+        '<circle cx="38" cy="86" r="3.4"/><circle cx="82" cy="86" r="3.4"/>' +
+        '<circle cx="52.6" cy="158" r="4.4"/><circle cx="67.4" cy="158" r="4.4"/>' +
+      '</g>' +
+      '<g fill="none" stroke="rgba(0,229,255,0.26)" stroke-width="0.55">' + mesh + '</g>' +
       '<g class="muscle">' + (shapes[key] || shapes.chest) + '</g>' +
     '</svg>' +
     '<span class="sweep"></span>' +
@@ -525,7 +544,7 @@ function renderCard(exList) {
         ' oninput="updateSet(\'' + ex.id + '\',' + i + ',this.value)"' +
         ' onfocus="onSetFocus(\'' + ex.id + '\',' + i + ',this)"' +
         ' onkeydown="onSetKey(event,\'' + ex.id + '\',' + i + ')">' +
-      '<button class="check-btn" onclick="toggleDone(\'' + ex.id + '\',' + i + ',' + (ex.rest || 90) + ')" aria-label="' + (i + 1) + '세트 완료">' + (isDone ? "✓" : "") + '</button>' +
+      '<button class="check-btn" onclick="toggleDone(\'' + ex.id + '\',' + i + ',' + (ex.rest || 90) + ')" aria-label="' + (i + 1) + '세트 완료">✓</button>' +
     '</div>';
   }
 
