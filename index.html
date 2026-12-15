@@ -332,7 +332,7 @@ function bodySVG(key) {
 
   return '' +
     '<svg viewBox="0 0 120 212" role="img" aria-label="' + esc(M.ko) + ' 홀로그램">' +
-      '<g fill="rgba(0,229,255,0.05)" stroke="rgba(0,229,255,0.40)" stroke-width="0.9" stroke-linejoin="round">' +
+      '<g fill="rgba(0,229,255,0.055)" stroke="rgba(0,229,255,0.55)" stroke-width="0.85" stroke-linejoin="round">' +
         '<ellipse cx="60" cy="17" rx="8.4" ry="9.4"/>' +
         '<path d="M55.2 25.4h9.6v7.4h-9.6z"/>' +
         '<path d="M44 43 C40 50 42 58 45 64 C47.5 70 48.5 76 49 84 C49.2 92 47.5 100 46.5 108 C45.8 112.5 45 114.5 45 117 L75 117 C75 114.5 74.2 112.5 73.5 108 C72.5 100 70.8 92 71 84 C71.5 76 72.5 70 75 64 C78 58 80 50 76 43 Z"/>' +
@@ -341,7 +341,7 @@ function bodySVG(key) {
         '<path d="M52.6 116 C51 136 50.5 152 50 166 C49.6 180 49.2 192 49 202" fill="none" stroke-width="12" stroke-linecap="round"/>' +
         '<path d="M67.4 116 C69 136 69.5 152 70 166 C70.4 180 70.8 192 71 202" fill="none" stroke-width="12" stroke-linecap="round"/>' +
       '</g>' +
-      '<g fill="none" stroke="rgba(0,229,255,0.20)" stroke-width="0.5">' + mesh + '</g>' +
+      '<g fill="none" stroke="rgba(0,229,255,0.30)" stroke-width="0.5">' + mesh + '</g>' +
       '<g class="muscle">' + (shapes[key] || shapes.chest) + '</g>' +
     '</svg>' +
     '<span class="sweep"></span>' +
@@ -955,6 +955,12 @@ function toggleTimer() {
 }
 
 /* ---------- 새로 그리기 ---------- */
+function todayBadge() {
+  const d = new Date();
+  const wk = ["일", "월", "화", "수", "목", "금", "토"][d.getDay()];
+  return String(d.getMonth() + 1).padStart(2, "0") + "/" + String(d.getDate()).padStart(2, "0") + " " + wk;
+}
+
 function render() {
   // 입력 중이던 세트 칸은 다시 그려도 포커스를 되돌린다 (키보드가 내려가지 않게)
   let keepFocus = null;
@@ -965,7 +971,7 @@ function render() {
   }
 
   const dateEl = document.getElementById("todayLabel");
-  if (dateEl) dateEl.textContent = todayStr();
+  if (dateEl) dateEl.textContent = todayBadge();
   const mBtn = document.getElementById("modeBtn");
   if (mBtn) {
     mBtn.classList.toggle("active", viewMode === "history");

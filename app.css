@@ -117,51 +117,51 @@ header.hud::after {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 30px;
+  gap: 6px;
+  min-height: 28px;
 }
-.brand { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.brand { display: flex; align-items: baseline; gap: 5px; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
 .brand-mark {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--cy);
   text-shadow: 0 0 10px var(--cy);
   transform: translateY(-1px);
 }
 .brand-name {
   font-family: var(--fm);
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   color: #eaffff;
   text-shadow: 0 0 14px rgba(0, 229, 255, 0.65);
   white-space: nowrap;
 }
 .brand-sub {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--mut);
   white-space: nowrap;
 }
-.hud-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.hud-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 
 .date-badge {
   font-family: var(--fm);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--gold-2);
   background: rgba(251, 191, 36, 0.1);
   border: 1px solid var(--line-gold);
-  padding: 4px 7px;
+  padding: 3px 5px;
   border-radius: 6px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .icon-btn {
-  width: 30px !important;
-  height: 30px;
+  width: 28px !important;
+  height: 28px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -173,7 +173,7 @@ header.hud::after {
   cursor: pointer;
   transition: transform 0.09s ease, box-shadow 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
-.icon-btn svg { width: 15px; height: 15px; display: block; }
+.icon-btn svg { width: 14px; height: 14px; display: block; }
 .icon-btn:active {
   transform: scale(0.9);
   color: var(--cy);
@@ -424,14 +424,14 @@ main { position: relative; z-index: 1; display: block; padding: 10px 12px 4px; m
 /* --- 히어로: 홀로그램 + 종목 정보 --- */
 .hero {
   display: grid;
-  grid-template-columns: 104px 1fr;
+  grid-template-columns: 112px 1fr;
   gap: 10px;
   align-items: stretch;
 }
 
 .holo {
   position: relative;
-  height: 138px;
+  height: 150px;
   border-radius: 8px;
   border: 1px solid rgba(0, 229, 255, 0.2);
   background:
@@ -1634,9 +1634,10 @@ main { position: relative; z-index: 1; display: block; padding: 10px 12px 4px; m
 }
 
 /* 아주 작은 화면 */
-@media (max-width: 350px) {
+@media (max-width: 360px) {
   .dial { width: 112px; height: 112px; }
-  .dial-inp { font-size: 27px; }
-  .hero { grid-template-columns: 92px 1fr; }
-  .holo { height: 126px; }
+  .dial-inp { font-size: 25px; }
+  .hero { grid-template-columns: 100px 1fr; }
+  .holo { height: 138px; }
+  .ex-title { font-size: 17px; }
 }
